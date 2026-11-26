@@ -201,5 +201,25 @@ class HederaWalletManagerTest {
         manager.setAutoConvertCashOutToHbar(true)
         assertTrue(manager.state.value.autoConvertCashOutToHbar)
     }
+
+    @Test
+    fun `official Safeth Token and Safeth Cash Mainnet HTS IDs apply cleanly per network`() {
+        val manager = HederaWalletManager()
+        assertEquals(HederaWalletManager.OFFICIAL_SAFETH_TOKEN_ID, manager.state.value.safethTokenId)
+        assertEquals("", manager.state.value.safethCashTokenId)
+
+        manager.useOfficialMainnetSafethTokens()
+        assertEquals(HederaNetwork.MAINNET, manager.state.value.network)
+        assertEquals("0.0.2015654", manager.state.value.safethTokenId)
+        assertEquals("0.0.1464649", manager.state.value.safethCashTokenId)
+
+        manager.selectNetwork(HederaNetwork.TESTNET)
+        assertEquals(HederaNetwork.TESTNET, manager.state.value.network)
+        assertEquals("", manager.state.value.safethCashTokenId)
+
+        manager.selectNetwork(HederaNetwork.MAINNET)
+        assertEquals("0.0.1464649", manager.state.value.safethCashTokenId)
+    }
 }
+
 

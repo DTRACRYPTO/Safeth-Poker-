@@ -15,5 +15,11 @@ HEDERA_ACCOUNT_ID="0.0.xxxxx" HEDERA_PRIVATE_KEY="302e..." npm run deploy:testne
 
 ## 3. Connect in the Safeth Poker Android App
 1. Open the **Wallet** tab in **Safeth Poker**.
-2. Select **Hedera Testnet**.
-3. Enter your **Account ID**, the printed **Safeth Cash Token ID**, and the **Poker Pool Contract ID**, then tap **Connect Hedera Wallet**.
+2. Select **Hedera Testnet** (or **Hedera Mainnet** for live Safeth Cash).
+3. Enter your **Account ID**, the **Safeth Cash Token ID**, and the **Poker Pool Contract ID**, then tap **Connect Hedera Wallet**.
+
+## Official Hedera Mainnet Safeth Registry
+- **Safeth Token**: `0.0.2015654` — https://app.dragonglass.me/hedera/tokens/0.0.2015654
+- **Safeth Cash**: `0.0.1464649` — https://app.dragonglass.me/hedera/tokens/0.0.1464649
+*(Because Hedera Testnet uses a separate ledger from Mainnet, Testnet deployment mints a fresh Testnet HTS `Safeth Cash` token ID automatically unless you pass `SAFETH_CASH_TOKEN_ID` from a previous Testnet deployment.)*
+

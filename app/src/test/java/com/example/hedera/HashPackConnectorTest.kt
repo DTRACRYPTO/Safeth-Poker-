@@ -139,4 +139,61 @@ class HashPackConnectorTest {
         assertFalse(deployWithoutCreds)
         assertTrue(manager.state.value.errorMessage?.contains("portal.hedera.com") == true)
     }
+
+    @Test
+    fun `initiateWalletConnectSession and requestHbarDepositSignature publish session and pending deposit sign flows`() {
+        val connector = HashPackConnector()
+        assertNull(connector.sessionFlow.value)
+        assertNull(connector.pendingSignRequestFlow.value)
+
+        val session = connector.initiateWalletConnectSession(HederaNetwork.TESTNET)
+        assertEquals(session, connector.sessionFlow.value)
+        assertEquals(session, connector.activeSession)
+
+        val quote = HbarOracleQuote(
+            hbarPriceUsd = 0.20,
+            hbarPriceMicroUsd = 200_000L,
+            safethPerHbar = 20L,
+            hbarPer100Safeth = 5.0,
+            sourceName = "TestOracle",
+            fetchedAtMillis = 1_700_000_000_000L,
+        )
+
+        // Direct HIP-32 HBAR deposit signing request (no pool contract configured)
+        val hip32Bundle = connector.requestHbarDepositSignature(
+            network = HederaNetwork.TESTNET,
+            payerAccount = AccountId.fromString("0.0.1001"),
+            requestedHbarAmount = 5.0,
+            oracleQuote = quote,
+            poolContractId = null,
+        )
+        assertEquals(session, hip32Bundle.session)
+        assertNotNull(hip32Bundle.ephemeralPrivateKey)
+        assertEquals(100L, hip32Bundle.depositAddress.estimatedSafethCash)
+        assertEquals(hip32Bundle.signRequest, connector.pendingSignRequestFlow.value)
+        assertEquals("0x", hip32Bundle.signRequest.web3CalldataHex)
+        assertTrue(hip32Bundle.signRequest.hederaTxBytesBase64.isNotBlank())
+
+        connector.clearPendingSignRequest()
+        assertNull(connector.pendingSignRequestFlow.value)
+
+        // Smart-contract deposit signing request when poolContractId is set
+        val contractId = ContractId.fromString("0.0.54321")
+        val contractBundle = connector.requestHbarDepositSignature(
+            network = HederaNetwork.TESTNET,
+            payerAccount = AccountId.fromString("0.0.1001"),
+            requestedHbarAmount = 2.5,
+            oracleQuote = quote,
+            poolContractId = contractId,
+        )
+        assertNull(contractBundle.ephemeralPrivateKey)
+        assertTrue(contractBundle.depositAddress.isPoolContractAddress)
+        assertEquals(50L, contractBundle.depositAddress.estimatedSafethCash)
+        assertEquals(contractBundle.signRequest, connector.pendingSignRequestFlow.value)
+        assertEquals(
+            connector.encodeEvmCalldata("depositHbarAndConvertToSafeth()"),
+            contractBundle.signRequest.web3CalldataHex,
+        )
+    }
 }
+

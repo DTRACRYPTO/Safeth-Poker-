@@ -11,6 +11,9 @@ import com.hedera.hashgraph.sdk.Transaction
 import com.hedera.hashgraph.sdk.TransactionId
 import com.hedera.hashgraph.sdk.TransferTransaction
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import java.math.BigInteger
 import java.net.URI
@@ -77,6 +80,13 @@ data class GeneratedDepositAddressResult(
     val ephemeralPrivateKey: PrivateKey?,
 )
 
+data class HbarDepositSignBundle(
+    val session: HashPackPairingSession,
+    val depositAddress: HbarDepositAddress,
+    val signRequest: WalletConnectSignRequest,
+    val ephemeralPrivateKey: PrivateKey?,
+)
+
 /**
  * Handles WalletConnect v2 pairing, HIP-820 + Web3 EVM transaction signing payloads,
  * HashPack deep-link callbacks, and cryptographically secure HBAR deposit address generation.
@@ -108,11 +118,21 @@ class HashPackConnector(
     private val secureRandom = SecureRandom()
     private val requestIdCounter = AtomicLong(1L)
 
+    private val _sessionFlow = MutableStateFlow<HashPackPairingSession?>(null)
+    val sessionFlow: StateFlow<HashPackPairingSession?> = _sessionFlow.asStateFlow()
+
+    private val _pendingSignRequestFlow = MutableStateFlow<WalletConnectSignRequest?>(null)
+    val pendingSignRequestFlow: StateFlow<WalletConnectSignRequest?> = _pendingSignRequestFlow.asStateFlow()
+
     var activeSession: HashPackPairingSession? = null
         private set
 
-    fun createPairingSession(
-        network: HederaNetwork,
+    /**
+     * Initiates (or refreshes) the Hedera WalletConnect v2 session for HashPack & Web3 EVM wallets,
+     * publishing the active session to [sessionFlow].
+     */
+    fun initiateWalletConnectSession(
+        network: HederaNetwork = HederaNetwork.TESTNET,
         callbackUri: String = defaultCallbackUri,
     ): HashPackPairingSession {
         val topic = ByteArray(32).also { secureRandom.nextBytes(it) }.toHexString()
@@ -147,8 +167,16 @@ class HashPackConnector(
             evmChainId = network.evmChainId,
             methods = SUPPORTED_METHODS,
             dAppMetadataJson = metadataJson,
-        ).also { activeSession = it }
+        ).also { session ->
+            activeSession = session
+            _sessionFlow.value = session
+        }
     }
+
+    fun createPairingSession(
+        network: HederaNetwork,
+        callbackUri: String = defaultCallbackUri,
+    ): HashPackPairingSession = initiateWalletConnectSession(network, callbackUri)
 
     fun parseCallbackUri(
         rawUri: String,
@@ -253,6 +281,76 @@ class HashPackConnector(
     }
 
     /**
+     * Initiates a WalletConnect session (if needed for [network]) and prepares a transaction signing
+     * request (`hedera_signAndExecuteTransaction` + Web3 `eth_sendTransaction`) for an HBAR deposit
+     * during gameplay (table buy-in, in-game top-up, or rebuy).
+     */
+    fun requestHbarDepositSignature(
+        network: HederaNetwork,
+        payerAccount: AccountId?,
+        requestedHbarAmount: Double,
+        oracleQuote: HbarOracleQuote? = null,
+        poolContractId: ContractId? = null,
+        existingDepositAddress: HbarDepositAddress? = null,
+    ): HbarDepositSignBundle {
+        val session = activeSession?.takeIf { it.network == network }
+            ?: initiateWalletConnectSession(network)
+
+        val safeHbar = requestedHbarAmount.takeIf { it > 0.0 && !it.isNaN() && !it.isInfinite() } ?: 5.0
+        val tinybars = HederaPriceOracle.hbarToTinybars(safeHbar)
+
+        val depositResult = if (existingDepositAddress != null && existingDepositAddress.network == network) {
+            GeneratedDepositAddressResult(
+                depositAddress = existingDepositAddress.copy(
+                    requestedHbarAmount = safeHbar,
+                    estimatedSafethCash = oracleQuote?.let {
+                        HederaPriceOracle.convertTinybarsToSafethCash(tinybars, it.hbarPriceMicroUsd)
+                    } ?: existingDepositAddress.estimatedSafethCash,
+                ),
+                ephemeralPrivateKey = null,
+            )
+        } else {
+            generateSecureDepositAddress(
+                network = network,
+                requestedHbarAmount = safeHbar,
+                oracleQuote = oracleQuote,
+                poolContractId = poolContractId,
+            )
+        }
+
+        val deposit = depositResult.depositAddress
+        val signRequest = if (poolContractId != null) {
+            buildContractDepositSigningRequest(
+                network = network,
+                payerAccount = payerAccount,
+                contractId = poolContractId,
+                tinybars = tinybars,
+            )
+        } else {
+            buildHbarTransferSigningRequest(
+                network = network,
+                payerAccount = payerAccount,
+                destinationAccount = AccountId.fromString(deposit.hederaAccountId),
+                destinationEvmAddress = deposit.evmAddress,
+                tinybars = tinybars,
+                memo = deposit.depositMemo,
+            )
+        }
+
+        _pendingSignRequestFlow.value = signRequest
+        return HbarDepositSignBundle(
+            session = session,
+            depositAddress = deposit,
+            signRequest = signRequest,
+            ephemeralPrivateKey = depositResult.ephemeralPrivateKey,
+        )
+    }
+
+    fun clearPendingSignRequest() {
+        _pendingSignRequestFlow.value = null
+    }
+
+    /**
      * Builds a WalletConnect v2 + Web3 EVM signing request for depositing HBAR to a generated
      * deposit address (HIP-32 Hedera ID & 0x EVM address).
      */
@@ -286,7 +384,7 @@ class HashPackConnector(
             web3CalldataHex = "0x",
             hashPackDeepLinkUrl = hashPackUrl,
             eip681Web3Uri = eip681,
-        )
+        ).also { _pendingSignRequestFlow.value = it }
     }
 
     /**

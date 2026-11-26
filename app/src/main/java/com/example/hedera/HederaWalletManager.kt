@@ -76,6 +76,7 @@ data class HederaWalletState(
     val network: HederaNetwork = HederaNetwork.TESTNET,
     val accountId: String = "",
     val pairedAccountEvmAddress: String? = null,
+    val safethTokenId: String = HederaWalletManager.OFFICIAL_SAFETH_TOKEN_ID,
     val safethCashTokenId: String = "",
     val pokerContractId: String = "",
     val pokerContractEvmAddress: String? = null,
@@ -140,10 +141,15 @@ class HederaWalletManager(
     private val testnetMirrorAccountApi: HederaMirrorAccountApi = CryptoMarketRetrofitClient.hederaTestnetAccountApi,
     private val mainnetMirrorAccountApi: HederaMirrorAccountApi = CryptoMarketRetrofitClient.hederaMainnetAccountApi,
     val hashPackConnector: HashPackConnector = HashPackConnector(),
+    val testnetSafethClient: HederaTestnetSafethClient = HederaTestnetSafethClient(),
 ) {
 
     companion object {
         const val DEFAULT_DAPP_CALLBACK_URI = HashPackConnector.DEFAULT_DAPP_CALLBACK_URI
+        const val OFFICIAL_SAFETH_TOKEN_ID = "0.0.2015654"
+        const val OFFICIAL_SAFETH_TOKEN_URL = "https://app.dragonglass.me/hedera/tokens/0.0.2015654"
+        const val OFFICIAL_SAFETH_CASH_TOKEN_ID = "0.0.1464649"
+        const val OFFICIAL_SAFETH_CASH_URL = "https://app.dragonglass.me/hedera/tokens/0.0.1464649"
         private val EVM_HEX_REGEX = Regex("^0x[0-9a-fA-F]{40}$")
     }
 
@@ -177,19 +183,49 @@ class HederaWalletManager(
 
     fun selectNetwork(network: HederaNetwork) {
         val current = _state.value
-        if (current.network == network && !current.hashPackPairingUri.isNullOrBlank()) return
-        if (current.autoPairHashPackEnabled) {
-            generateHashPackPairingUri(network, isAutoPair = true)
-        } else {
-            _state.update {
-                it.copy(
-                    network = network,
-                    web3NamespaceSummary = buildWeb3NamespaceSummary(network),
-                )
+        val resolvedTokenId = when (network) {
+            HederaNetwork.MAINNET -> current.safethCashTokenId.ifBlank { OFFICIAL_SAFETH_CASH_TOKEN_ID }
+            HederaNetwork.TESTNET -> if (current.safethCashTokenId == OFFICIAL_SAFETH_CASH_TOKEN_ID) {
+                ""
+            } else {
+                current.safethCashTokenId
             }
+        }
+        if (current.network == network &&
+            current.safethCashTokenId == resolvedTokenId &&
+            !current.hashPackPairingUri.isNullOrBlank()
+        ) {
+            return
+        }
+        _state.update {
+            it.copy(
+                network = network,
+                safethCashTokenId = resolvedTokenId,
+                web3NamespaceSummary = buildWeb3NamespaceSummary(network),
+            )
+        }
+        if (_state.value.autoPairHashPackEnabled) {
+            generateHashPackPairingUri(network, isAutoPair = true)
         }
         val currentAmount = current.activeDepositAddress?.requestedHbarAmount ?: 5.0
         generateHbarDepositAddress(requestedHbarAmount = currentAmount)
+    }
+
+    /**
+     * Switches to Hedera Mainnet and loads the official Safeth Token (`0.0.2015654`)
+     * and Safeth Cash (`0.0.1464649`) HTS token IDs.
+     */
+    fun useOfficialMainnetSafethTokens() {
+        selectNetwork(HederaNetwork.MAINNET)
+        _state.update {
+            it.copy(
+                network = HederaNetwork.MAINNET,
+                safethTokenId = OFFICIAL_SAFETH_TOKEN_ID,
+                safethCashTokenId = OFFICIAL_SAFETH_CASH_TOKEN_ID,
+                statusMessage = "Loaded official Mainnet Safeth Cash ($OFFICIAL_SAFETH_CASH_TOKEN_ID) & Safeth Token ($OFFICIAL_SAFETH_TOKEN_ID).",
+                errorMessage = null,
+            )
+        }
     }
 
     suspend fun refreshHbarOraclePrice(): HbarOracleQuote? {
@@ -288,46 +324,65 @@ class HederaWalletManager(
     }
 
     /**
-     * Builds a WalletConnect v2 + Web3 EVM signing payload (`hedera_signAndExecuteTransaction`
-     * + `eth_sendTransaction` fallback) for depositing HBAR via HashPack without exposing keys.
+     * Initiates a WalletConnect v2 session via [HashPackConnector] for the active or requested network.
+     */
+    fun initiateHashPackWalletConnectSession(
+        network: HederaNetwork = _state.value.network,
+    ): HashPackPairingSession {
+        val session = hashPackConnector.initiateWalletConnectSession(
+            network = network,
+            callbackUri = DEFAULT_DAPP_CALLBACK_URI,
+        )
+        _state.update {
+            it.copy(
+                network = network,
+                hashPackPairingUri = session.pairingUri,
+                hashPackDeepLinkUrl = session.deepLinkUrl,
+                web3NamespaceSummary = buildWeb3NamespaceSummary(network),
+                statusMessage = "WalletConnect session ready for HashPack (${network.caip2Hedera}).",
+                errorMessage = null,
+            )
+        }
+        return session
+    }
+
+    /**
+     * Initiates WalletConnect if needed and builds a WalletConnect v2 + Web3 EVM signing payload
+     * (`hedera_signAndExecuteTransaction` + `eth_sendTransaction`) for depositing HBAR during gameplay.
      */
     fun prepareDepositSigningRequest(requestedHbarAmount: Double): WalletConnectSignRequest {
         val current = _state.value
-        val safeHbar = requestedHbarAmount.takeIf { it > 0.0 && !it.isNaN() && !it.isInfinite() } ?: 5.0
-        val tinybars = HederaPriceOracle.hbarToTinybars(safeHbar)
         val contractStr = current.pokerContractId.trim()
         val parsedContract = contractStr.takeIf { it.isNotEmpty() }?.let { runCatching { parseContractId(it) }.getOrNull() }
 
-        val request = if (parsedContract != null) {
-            hashPackConnector.buildContractDepositSigningRequest(
-                network = current.network,
-                payerAccount = sessionAccountId,
-                contractId = parsedContract,
-                tinybars = tinybars,
-            )
-        } else {
-            val deposit = current.activeDepositAddress ?: generateHbarDepositAddress(safeHbar, usePoolContract = false)
-            hashPackConnector.buildHbarTransferSigningRequest(
-                network = current.network,
-                payerAccount = sessionAccountId,
-                destinationAccount = AccountId.fromString(deposit.hederaAccountId),
-                destinationEvmAddress = deposit.evmAddress,
-                tinybars = tinybars,
-                memo = deposit.depositMemo,
-            )
+        val bundle = hashPackConnector.requestHbarDepositSignature(
+            network = current.network,
+            payerAccount = sessionAccountId,
+            requestedHbarAmount = requestedHbarAmount,
+            oracleQuote = current.oracleQuote,
+            poolContractId = parsedContract,
+            existingDepositAddress = current.activeDepositAddress,
+        )
+        if (bundle.ephemeralPrivateKey != null) {
+            activeDepositPrivateKey = bundle.ephemeralPrivateKey
+            activeDepositRequestId += 1L
         }
 
         _state.update {
             it.copy(
-                pendingSignRequest = request,
+                hashPackPairingUri = bundle.session.pairingUri,
+                hashPackDeepLinkUrl = bundle.session.deepLinkUrl,
+                activeDepositAddress = bundle.depositAddress,
+                pendingSignRequest = bundle.signRequest,
                 statusMessage = "WalletConnect & Web3 HBAR deposit signing request ready for HashPack.",
                 errorMessage = null,
             )
         }
-        return request
+        return bundle.signRequest
     }
 
     fun dismissPendingSignRequest() {
+        hashPackConnector.clearPendingSignRequest()
         _state.update { it.copy(pendingSignRequest = null) }
     }
 
@@ -578,6 +633,10 @@ class HederaWalletManager(
                     poolContractId = deployedContractId,
                 )
                 activeDepositPrivateKey = generatedDeposit.ephemeralPrivateKey
+                testnetSafethClient.configureOperator(account, key)
+                testnetSafethClient.setTestnetSafethTokenIds(
+                    safethCashToken = TokenId.fromString(tokenIdStr),
+                )
 
                 _state.update {
                     it.copy(
@@ -648,7 +707,10 @@ class HederaWalletManager(
                     network = network,
                     accountIdOrEvm = accountIdInput.trim(),
                 )
-                val parsedToken = tokenIdInput.trim().takeIf { it.isNotEmpty() }?.let { TokenId.fromString(it) }
+                val effectiveTokenStr = tokenIdInput.trim().ifBlank {
+                    if (network == HederaNetwork.MAINNET) OFFICIAL_SAFETH_CASH_TOKEN_ID else ""
+                }
+                val parsedToken = effectiveTokenStr.takeIf { it.isNotEmpty() }?.let { TokenId.fromString(it) }
                 val parsedContract = contractIdInput.trim().takeIf { it.isNotEmpty() }?.let { parseContractId(it) }
                 val contractEvmAddr = parsedContract?.let {
                     "0x${it.toSolidityAddress().removePrefix("0x").lowercase()}"
@@ -679,6 +741,12 @@ class HederaWalletManager(
 
                 sessionAccountId = parsedAccount
                 sessionPrivateKey = parsedKey
+                if (network == HederaNetwork.TESTNET) {
+                    if (parsedKey != null) {
+                        testnetSafethClient.configureOperator(parsedAccount, parsedKey)
+                    }
+                    testnetSafethClient.setTestnetSafethTokenIds(safethCashToken = parsedToken)
+                }
 
                 _state.update {
                     it.copy(
@@ -1081,8 +1149,27 @@ class HederaWalletManager(
         val account = sessionAccountId
         val key = sessionPrivateKey
         if (!current.isConnected || account == null || key == null) {
-            _state.update {
-                it.copy(errorMessage = "Connect an account with a session signer key to sign Hedera transactions.")
+            val contractStr = current.pokerContractId.trim()
+            val parsedContract = contractStr.takeIf { it.isNotEmpty() }?.let { runCatching { parseContractId(it) }.getOrNull() }
+            if (parsedContract != null) {
+                val signReq = hashPackConnector.buildMicroBetSigningRequest(
+                    network = current.network,
+                    payerAccount = account,
+                    contractId = parsedContract,
+                    amountUnits = amountUnits,
+                    asset = asset,
+                )
+                _state.update {
+                    it.copy(
+                        pendingSignRequest = signReq,
+                        statusMessage = "Micro-bet signing request ready for HashPack via WalletConnect.",
+                        errorMessage = null,
+                    )
+                }
+            } else {
+                _state.update {
+                    it.copy(errorMessage = "Connect an account or configure a Pool Contract ID to sign micro-bets.")
+                }
             }
             return
         }
@@ -1228,9 +1315,11 @@ class HederaWalletManager(
     fun disconnect() {
         sessionAccountId = null
         sessionPrivateKey = null
+        testnetSafethClient.clearOperator()
         _state.update { prev ->
             HederaWalletState(
                 network = prev.network,
+                safethTokenId = prev.safethTokenId,
                 safethCashTokenId = prev.safethCashTokenId,
                 pokerContractId = prev.pokerContractId,
                 pokerContractEvmAddress = prev.pokerContractEvmAddress,

@@ -77,6 +77,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.hedera.HederaNetwork
 import com.example.hedera.HederaPriceOracle
+import com.example.hedera.HederaWalletManager
 import com.example.hedera.HederaWalletState
 import com.example.hedera.WagerAsset
 import com.example.poker.ui.components.SafethTokenLogo
@@ -130,6 +131,7 @@ fun WalletConnectionScreen(
     onToggleAutoConvertCashOut: (Boolean) -> Unit,
     onDisconnect: () -> Unit,
     modifier: Modifier = Modifier,
+    onUseOfficialMainnetTokens: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
@@ -322,6 +324,30 @@ fun WalletConnectionScreen(
                         coroutineScope.launch {
                             snackbarHostState.showSnackbar(message)
                         }
+                    },
+                )
+            }
+
+            // Official Safeth Ecosystem HTS Token Registry (DragonGlass / Hedera Mainnet)
+            item {
+                SafethOfficialTokenRegistryCard(
+                    walletState = walletState,
+                    onUseOfficialMainnetTokens = {
+                        onUseOfficialMainnetTokens()
+                        selectedNetwork = HederaNetwork.MAINNET
+                        tokenId = HederaWalletManager.OFFICIAL_SAFETH_CASH_TOKEN_ID
+                        coroutineScope.launch {
+                            snackbarHostState.showSnackbar("Mainnet Safeth Cash (${HederaWalletManager.OFFICIAL_SAFETH_CASH_TOKEN_ID}) loaded")
+                        }
+                    },
+                    onCopyValue = { label, value ->
+                        clipboard.setText(AnnotatedString(value))
+                        coroutineScope.launch {
+                            snackbarHostState.showSnackbar("$label copied")
+                        }
+                    },
+                    onOpenExplorerUrl = { url ->
+                        openExternalBrowserUrl(context, url)
                     },
                 )
             }
@@ -588,7 +614,15 @@ fun WalletConnectionScreen(
                             value = tokenId,
                             onValueChange = { tokenId = it },
                             label = { Text("Safeth Cash HTS Token ID") },
-                            placeholder = { Text("0.0.67890") },
+                            placeholder = {
+                                Text(
+                                    if (selectedNetwork == HederaNetwork.MAINNET) {
+                                        HederaWalletManager.OFFICIAL_SAFETH_CASH_TOKEN_ID
+                                    } else {
+                                        "Testnet Token ID (auto-created on deploy)"
+                                    },
+                                )
+                            },
                             singleLine = true,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1414,3 +1448,177 @@ private fun launchHashPackPaymentIntent(
     }
     return false
 }
+
+@Composable
+private fun SafethOfficialTokenRegistryCard(
+    walletState: HederaWalletState,
+    onUseOfficialMainnetTokens: () -> Unit,
+    onCopyValue: (label: String, value: String) -> Unit,
+    onOpenExplorerUrl: (String) -> Unit,
+) {
+    ElevatedCard(
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.elevatedCardColors(containerColor = CardroomSurfaceHigh),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("safeth_official_registry_card"),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                SafethTokenLogo(size = 32.dp)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Official Safeth HTS Token Registry",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = TextPrimary,
+                    )
+                    Text(
+                        text = "Hedera Mainnet HTS IDs • Testnet deploys an isolated mirror token",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                    )
+                }
+            }
+
+            OfficialTokenRow(
+                title = "Safeth Token (SAFETH)",
+                tokenId = HederaWalletManager.OFFICIAL_SAFETH_TOKEN_ID,
+                explorerUrl = HederaWalletManager.OFFICIAL_SAFETH_TOKEN_URL,
+                testTagPrefix = "official_safeth_token",
+                onCopy = {
+                    onCopyValue("Safeth Token ID", HederaWalletManager.OFFICIAL_SAFETH_TOKEN_ID)
+                },
+                onOpenDragonGlass = {
+                    onOpenExplorerUrl(HederaWalletManager.OFFICIAL_SAFETH_TOKEN_URL)
+                },
+            )
+
+            OfficialTokenRow(
+                title = "Safeth Cash (1¢ Peg HTS)",
+                tokenId = HederaWalletManager.OFFICIAL_SAFETH_CASH_TOKEN_ID,
+                explorerUrl = HederaWalletManager.OFFICIAL_SAFETH_CASH_URL,
+                testTagPrefix = "official_safeth_cash",
+                onCopy = {
+                    onCopyValue("Safeth Cash Token ID", HederaWalletManager.OFFICIAL_SAFETH_CASH_TOKEN_ID)
+                },
+                onOpenDragonGlass = {
+                    onOpenExplorerUrl(HederaWalletManager.OFFICIAL_SAFETH_CASH_URL)
+                },
+            )
+
+            val isUsingOfficialMainnet = walletState.network == HederaNetwork.MAINNET &&
+                walletState.safethCashTokenId == HederaWalletManager.OFFICIAL_SAFETH_CASH_TOKEN_ID
+
+            FilledTonalButton(
+                onClick = onUseOfficialMainnetTokens,
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = if (isUsingOfficialMainnet) EmeraldContainer else GoldContainer,
+                    contentColor = if (isUsingOfficialMainnet) EmeraldOnContainer else GoldPrimary,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .testTag("use_official_mainnet_tokens_button"),
+            ) {
+                Icon(
+                    imageVector = if (isUsingOfficialMainnet) Icons.Default.CheckCircle else Icons.Default.CurrencyExchange,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = if (isUsingOfficialMainnet) {
+                        "Mainnet Safeth Cash (${HederaWalletManager.OFFICIAL_SAFETH_CASH_TOKEN_ID}) Active"
+                    } else {
+                        "Load Official Mainnet Safeth Cash (${HederaWalletManager.OFFICIAL_SAFETH_CASH_TOKEN_ID})"
+                    },
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun OfficialTokenRow(
+    title: String,
+    tokenId: String,
+    explorerUrl: String,
+    testTagPrefix: String,
+    onCopy: () -> Unit,
+    onOpenDragonGlass: () -> Unit,
+) {
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = CardroomSurface,
+        border = BorderStroke(1.dp, OutlineSubtle),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSecondary,
+                )
+                Text(
+                    text = tokenId,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = GoldPrimary,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.testTag("${testTagPrefix}_id"),
+                )
+                Text(
+                    text = explorerUrl,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = EmeraldSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(
+                    onClick = onCopy,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("${testTagPrefix}_copy"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.ContentCopy,
+                        contentDescription = "Copy $title ID",
+                        tint = GoldPrimary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+                IconButton(
+                    onClick = onOpenDragonGlass,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("${testTagPrefix}_open"),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                        contentDescription = "Open $title on DragonGlass",
+                        tint = EmeraldSecondary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+

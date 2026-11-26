@@ -4,6 +4,13 @@ import com.example.data.HandSettlementEntity
 import com.example.data.PlayerProfileEntity
 import com.example.data.PokerDao
 import com.example.data.PokerRepository
+import com.example.hedera.CoinGeckoAssetQuote
+import com.example.hedera.CoinGeckoMarketApi
+import com.example.hedera.CoinGeckoSimplePriceResponse
+import com.example.hedera.HederaMirrorAccountApi
+import com.example.hedera.HederaMirrorAccountBalance
+import com.example.hedera.HederaMirrorAccountResponse
+import com.example.hedera.HederaPriceOracle
 import com.example.hedera.HederaWalletManager
 import com.example.poker.audio.PokerSoundPlayer
 import com.example.poker.engine.BettingActionResult
@@ -311,4 +318,73 @@ class PokerGameViewModelTest {
         assertTrue((recorder.bets + recorder.checks + recorder.folds) > 0)
         assertTrue(recorder.wins > 0)
     }
+
+    @Test
+    fun `in-game WalletConnect HBAR deposit signing credits hero table stack on verification`() = runTest(testDispatcher) {
+        val stubOracle = HederaPriceOracle(
+            coinGeckoApi = object : CoinGeckoMarketApi {
+                override suspend fun getHbarUsdPrice(
+                    ids: String,
+                    vsCurrencies: String,
+                    includeLastUpdatedAt: Boolean,
+                ): CoinGeckoSimplePriceResponse =
+                    CoinGeckoSimplePriceResponse(hederaHashgraph = CoinGeckoAssetQuote(usd = 0.20))
+            },
+        )
+        val stubMirrorApi = object : HederaMirrorAccountApi {
+            override suspend fun getAccountInfo(idOrAddress: String): HederaMirrorAccountResponse {
+                return HederaMirrorAccountResponse(
+                    account = "0.0.998877",
+                    evmAddress = idOrAddress,
+                    balance = HederaMirrorAccountBalance(balanceTinybars = 500_000_000L), // 5 HBAR -> 100 SAFETH
+                )
+            }
+        }
+        val stubWalletManager = HederaWalletManager(
+            priceOracle = stubOracle,
+            testnetMirrorAccountApi = stubMirrorApi,
+            mainnetMirrorAccountApi = stubMirrorApi,
+        )
+
+        val viewModel = PokerGameViewModel(
+            repository = repository,
+            hederaWalletManager = stubWalletManager,
+            deckProvider = { Deck(Random(33)) },
+            aiThinkDelayMs = 0L,
+            runoutDelayMs = 0L,
+        )
+
+        viewModel.initializeTableIfNeeded(TableTier.MICRO_VELVET, 500L, "Hero")
+        advanceUntilIdle()
+        val initialHeroStack = viewModel.uiState.value.heroSeat!!.stack
+
+        viewModel.initiateWalletConnectSession()
+        advanceUntilIdle()
+        assertNotNull(viewModel.uiState.value.hederaWallet.hashPackPairingUri)
+
+        viewModel.requestHbarDepositSigning(5.0)
+        advanceUntilIdle()
+        val signReq = viewModel.uiState.value.hederaWallet.pendingSignRequest
+        assertNotNull(signReq)
+        assertTrue(signReq!!.walletConnectRequestJson.contains("hedera_signAndExecuteTransaction"))
+        assertNotNull(viewModel.uiState.value.hederaWallet.activeDepositAddress)
+
+        viewModel.verifyHbarDepositAndCreditTable(autoTopUpHeroStack = true)
+        repeat(60) {
+            advanceUntilIdle()
+            if (viewModel.uiState.value.heroSeat!!.stack >= initialHeroStack + 100L) {
+                return@repeat
+            }
+            Thread.sleep(20L)
+        }
+        advanceUntilIdle()
+
+        val updatedStack = viewModel.uiState.value.heroSeat!!.stack
+        assertEquals(initialHeroStack + 100L, updatedStack)
+
+        viewModel.dismissPendingSignRequest()
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.hederaWallet.pendingSignRequest == null)
+    }
 }
+

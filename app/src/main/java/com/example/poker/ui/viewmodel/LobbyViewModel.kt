@@ -115,12 +115,20 @@ class LobbyViewModel(
         return hederaWalletManager.generateHashPackPairingUri(network)
     }
 
+    fun initiateWalletConnectSession(network: HederaNetwork = hederaWalletManager.state.value.network) {
+        hederaWalletManager.initiateHashPackWalletConnectSession(network)
+    }
+
     fun setAutoPairHashPack(enabled: Boolean) {
         hederaWalletManager.setAutoPairHashPackEnabled(enabled)
     }
 
     fun selectHederaNetwork(network: HederaNetwork) {
         hederaWalletManager.selectNetwork(network)
+    }
+
+    fun useOfficialMainnetSafethTokens() {
+        hederaWalletManager.useOfficialMainnetSafethTokens()
     }
 
     fun generateHbarDepositAddress(requestedHbarAmount: Double, usePoolContract: Boolean = false) {

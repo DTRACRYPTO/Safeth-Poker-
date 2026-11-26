@@ -227,6 +227,9 @@ fun SafethPokerApp(
                             }
                         }
                     },
+                    onInitiateWalletConnect = { lobbyViewModel.initiateWalletConnectSession() },
+                    onRequestHbarDepositSign = lobbyViewModel::prepareDepositSigningRequest,
+                    onVerifyHbarDeposit = lobbyViewModel::checkGeneratedDepositAndConvert,
                 )
             }
 
@@ -245,6 +248,7 @@ fun SafethPokerApp(
                     onPrepareDepositSignRequest = lobbyViewModel::prepareDepositSigningRequest,
                     onDismissPendingSignRequest = lobbyViewModel::dismissPendingSignRequest,
                     onDeployTestnetContracts = lobbyViewModel::deploySafethDAppToTestnet,
+                    onUseOfficialMainnetTokens = lobbyViewModel::useOfficialMainnetSafethTokens,
                     onRefreshOracle = lobbyViewModel::refreshOraclePrice,
                     onDepositHbarAndConvert = lobbyViewModel::depositHbarAndConvert,
                     onConvertSafethCashToHbar = lobbyViewModel::convertSafethCashToHbar,
@@ -316,6 +320,9 @@ fun SafethPokerApp(
                     },
                     isAudioMuted = isAudioMuted,
                     onToggleAudio = tableViewModel::toggleAudioMute,
+                    onInitiateWalletConnect = tableViewModel::initiateWalletConnectSession,
+                    onRequestHbarDepositSign = tableViewModel::requestHbarDepositSigning,
+                    onVerifyHbarDepositAndCredit = { tableViewModel.verifyHbarDepositAndCreditTable(autoTopUpHeroStack = true) },
                 )
             }
         }

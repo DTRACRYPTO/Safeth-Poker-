@@ -69,6 +69,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.poker.engine.TableTier
 import com.example.poker.ui.components.ChipStackBadge
+import com.example.poker.ui.components.InGameHbarDepositSheet
 import com.example.poker.ui.components.PracticeDisclaimerPill
 import com.example.poker.ui.components.SafethTokenLogo
 import com.example.poker.ui.components.WalletBalanceComponent
@@ -95,12 +96,16 @@ fun LobbyScreen(
     onUpdateAlias: (String) -> Unit,
     onOpenWalletScreen: () -> Unit,
     onEnterTable: (TableTier, Long) -> Unit,
+    onInitiateWalletConnect: () -> Unit = {},
+    onRequestHbarDepositSign: (Double) -> Unit = {},
+    onVerifyHbarDeposit: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val profile = uiState.profile
     val wallet = uiState.hederaWallet
     var selectedTierForBuyIn by remember { mutableStateOf<TableTier?>(null) }
     var showAliasDialog by remember { mutableStateOf(false) }
+    var showBuyInHbarDepositSheet by remember { mutableStateOf(false) }
 
     Box(
         modifier = modifier
@@ -351,10 +356,26 @@ fun LobbyScreen(
             availableChips = profile.practiceChips,
             onDismiss = { selectedTierForBuyIn = null },
             onClaimFreeRefill = onClaimFreeRefill,
+            onDepositHbarViaHashPack = {
+                onInitiateWalletConnect()
+                showBuyInHbarDepositSheet = true
+            },
             onConfirmBuyIn = { amount ->
                 selectedTierForBuyIn = null
                 onEnterTable(tier, amount)
             },
+        )
+    }
+
+    if (showBuyInHbarDepositSheet) {
+        InGameHbarDepositSheet(
+            walletState = wallet,
+            onInitiateWalletConnect = onInitiateWalletConnect,
+            onRequestHbarDepositSign = onRequestHbarDepositSign,
+            onVerifyAndCredit = onVerifyHbarDeposit,
+            onDismiss = { showBuyInHbarDepositSheet = false },
+            title = "Deposit HBAR for Table Buy-In",
+            verifyButtonLabel = "Verify Deposit & Credit Safeth Cash",
         )
     }
 
@@ -508,6 +529,7 @@ private fun BuyInBottomSheet(
     availableChips: Long,
     onDismiss: () -> Unit,
     onClaimFreeRefill: () -> Unit,
+    onDepositHbarViaHashPack: () -> Unit,
     onConfirmBuyIn: (Long) -> Unit,
 ) {
     val maxPossible = minOf(tier.maxBuyIn, availableChips)
@@ -629,6 +651,17 @@ private fun BuyInBottomSheet(
                 ) {
                     Text("Join Table (${formatChips(chosenAmount)} Safeth Cash)", fontWeight = FontWeight.Bold)
                 }
+            }
+
+            OutlinedButton(
+                onClick = onDepositHbarViaHashPack,
+                border = BorderStroke(1.dp, EmeraldSecondary.copy(alpha = 0.6f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .testTag("buyin_deposit_hbar_button"),
+            ) {
+                Text("Deposit HBAR via HashPack (WalletConnect)", color = EmeraldSecondary, fontWeight = FontWeight.SemiBold)
             }
 
             OutlinedButton(

@@ -197,6 +197,45 @@ class PokerGameViewModel(
         }
     }
 
+    fun initiateWalletConnectSession() {
+        hederaWalletManager.initiateHashPackWalletConnectSession()
+    }
+
+    fun requestHbarDepositSigning(hbarAmount: Double) {
+        hederaWalletManager.prepareDepositSigningRequest(hbarAmount)
+    }
+
+    fun dismissPendingSignRequest() {
+        hederaWalletManager.dismissPendingSignRequest()
+    }
+
+    fun verifyHbarDepositAndCreditTable(autoTopUpHeroStack: Boolean = true) {
+        viewModelScope.launch {
+            val creditedSafeth = hederaWalletManager.checkGeneratedDepositAndConvert()
+            if (creditedSafeth != null && creditedSafeth > 0L) {
+                repository.creditSafethCashDeposit(creditedSafeth)
+                if (autoTopUpHeroStack) {
+                    val deducted = repository.deductBuyIn(creditedSafeth)
+                    if (deducted) {
+                        val wasNeedingRebuy = _uiState.value.heroNeedsRebuy
+                        _uiState.update { state ->
+                            val updatedSeats = state.seats.map { seat ->
+                                if (seat.isHuman) seat.copy(stack = seat.stack + creditedSafeth) else seat
+                            }
+                            state.copy(
+                                seats = updatedSeats,
+                                heroNeedsRebuy = false,
+                            )
+                        }
+                        if (wasNeedingRebuy) {
+                            dealNextHand()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     fun executeSmartContractPayout() {
         val state = _uiState.value
         val breakdown = state.settlementBreakdown ?: return

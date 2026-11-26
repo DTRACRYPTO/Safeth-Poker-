@@ -27,6 +27,7 @@ import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -65,6 +66,7 @@ import com.example.poker.engine.Card
 import com.example.poker.engine.Rank
 import com.example.poker.engine.Suit
 import com.example.poker.engine.TableTier
+import com.example.poker.ui.components.InGameHbarDepositSheet
 import com.example.poker.ui.components.PokerTable
 import com.example.poker.ui.components.formatChips
 import com.example.poker.ui.viewmodel.BettingRoundPhase
@@ -110,6 +112,9 @@ fun PokerTableScreen(
         onLeaveTable = { viewModel.cashOutAndLeave(onLeaveTable) },
         isAudioMuted = isAudioMuted,
         onToggleAudio = viewModel::toggleAudioMute,
+        onInitiateWalletConnect = viewModel::initiateWalletConnectSession,
+        onRequestHbarDepositSign = viewModel::requestHbarDepositSigning,
+        onVerifyHbarDepositAndCredit = { viewModel.verifyHbarDepositAndCreditTable(autoTopUpHeroStack = true) },
         modifier = modifier,
     )
 }
@@ -129,11 +134,15 @@ fun PokerTableScreen(
     onLeaveTable: () -> Unit,
     isAudioMuted: Boolean = false,
     onToggleAudio: () -> Unit = {},
+    onInitiateWalletConnect: () -> Unit = {},
+    onRequestHbarDepositSign: (Double) -> Unit = {},
+    onVerifyHbarDepositAndCredit: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var showLeaveDialog by remember { mutableStateOf(false) }
     var showLedgerSheet by remember { mutableStateOf(false) }
     var showRankingsSheet by remember { mutableStateOf(false) }
+    var showHbarDepositSheet by remember { mutableStateOf(false) }
 
     val handleLeaveRequest = {
         if (uiState.isHandComplete || uiState.heroSeat?.folded == true) {
@@ -157,6 +166,10 @@ fun PokerTableScreen(
             isAudioMuted = isAudioMuted,
             onToggleAudio = onToggleAudio,
             onBackClick = handleLeaveRequest,
+            onOpenHbarDeposit = {
+                onInitiateWalletConnect()
+                showHbarDepositSheet = true
+            },
             onOpenLedger = { showLedgerSheet = true },
             onOpenGuide = { showRankingsSheet = true },
         )
@@ -209,6 +222,10 @@ fun PokerTableScreen(
                                 uiState = uiState,
                                 onRebuyFromBankroll = onRebuyFromBankroll,
                                 onClaimRefillAndRebuy = onClaimRefillAndRebuy,
+                                onDepositHbarViaHashPack = {
+                                    onInitiateWalletConnect()
+                                    showHbarDepositSheet = true
+                                },
                                 onLeaveTable = onLeaveTable,
                             )
                         }
@@ -270,7 +287,22 @@ fun PokerTableScreen(
             uiState = uiState,
             onSubmitOnChainMicroBet = onSubmitOnChainMicroBet,
             onExecuteSmartContractPayout = onExecuteSmartContractPayout,
+            onOpenHbarDeposit = {
+                showLedgerSheet = false
+                onInitiateWalletConnect()
+                showHbarDepositSheet = true
+            },
             onDismiss = { showLedgerSheet = false },
+        )
+    }
+
+    if (showHbarDepositSheet) {
+        InGameHbarDepositSheet(
+            walletState = uiState.hederaWallet,
+            onInitiateWalletConnect = onInitiateWalletConnect,
+            onRequestHbarDepositSign = onRequestHbarDepositSign,
+            onVerifyAndCredit = onVerifyHbarDepositAndCredit,
+            onDismiss = { showHbarDepositSheet = false },
         )
     }
 
@@ -285,6 +317,7 @@ private fun TopTableHeader(
     isAudioMuted: Boolean,
     onToggleAudio: () -> Unit,
     onBackClick: () -> Unit,
+    onOpenHbarDeposit: () -> Unit,
     onOpenLedger: () -> Unit,
     onOpenGuide: () -> Unit,
 ) {
@@ -344,6 +377,18 @@ private fun TopTableHeader(
                     },
                     contentDescription = if (isAudioMuted) "Unmute table audio" else "Mute table audio",
                     tint = if (isAudioMuted) TextSecondary else GoldPrimary,
+                )
+            }
+            IconButton(
+                onClick = onOpenHbarDeposit,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("table_hbar_deposit_button"),
+            ) {
+                Icon(
+                    imageVector = Icons.Default.AccountBalanceWallet,
+                    contentDescription = "Deposit HBAR via HashPack WalletConnect",
+                    tint = EmeraldSecondary,
                 )
             }
             IconButton(
@@ -655,6 +700,7 @@ private fun RebuyActionDeck(
     uiState: PokerGameUiState,
     onRebuyFromBankroll: (Long) -> Unit,
     onClaimRefillAndRebuy: (Long) -> Unit,
+    onDepositHbarViaHashPack: () -> Unit,
     onLeaveTable: () -> Unit,
 ) {
     val tier = uiState.tier
@@ -668,7 +714,7 @@ private fun RebuyActionDeck(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(
-            text = "Out of table tokens — reload your Safeth Cash stack to keep playing.",
+            text = "Out of table tokens — reload your Safeth Cash stack or deposit HBAR via HashPack.",
             style = MaterialTheme.typography.bodyMedium,
             color = TextSecondary,
         )
@@ -680,10 +726,20 @@ private fun RebuyActionDeck(
                 onClick = onLeaveTable,
                 border = BorderStroke(1.dp, OutlineSubtle),
                 modifier = Modifier
-                    .weight(1f)
+                    .weight(0.9f)
                     .heightIn(min = 48.dp),
             ) {
-                Text("Leave Table", color = TextSecondary)
+                Text("Leave", color = TextSecondary, maxLines = 1)
+            }
+            OutlinedButton(
+                onClick = onDepositHbarViaHashPack,
+                border = BorderStroke(1.dp, EmeraldSecondary.copy(alpha = 0.65f)),
+                modifier = Modifier
+                    .weight(1.2f)
+                    .heightIn(min = 48.dp)
+                    .testTag("rebuy_hbar_hashpack_button"),
+            ) {
+                Text("HBAR Deposit", color = EmeraldSecondary, fontWeight = FontWeight.SemiBold, maxLines = 1)
             }
             Button(
                 onClick = {
@@ -698,13 +754,14 @@ private fun RebuyActionDeck(
                     contentColor = GoldOnPrimary,
                 ),
                 modifier = Modifier
-                    .weight(1.5f)
+                    .weight(1.3f)
                     .heightIn(min = 48.dp)
                     .testTag("rebuy_table_button"),
             ) {
                 Text(
-                    text = if (canRebuy) "Rebuy ${formatChips(rebuyAmount)}" else "Free Refill & Rebuy",
+                    text = if (canRebuy) "Rebuy ${formatChips(rebuyAmount)}" else "Free Refill",
                     fontWeight = FontWeight.Bold,
+                    maxLines = 1,
                 )
             }
         }
@@ -717,6 +774,7 @@ private fun PotInspectorBottomSheet(
     uiState: PokerGameUiState,
     onSubmitOnChainMicroBet: (Long) -> Unit,
     onExecuteSmartContractPayout: () -> Unit,
+    onOpenHbarDeposit: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val wallet = uiState.hederaWallet
@@ -743,56 +801,69 @@ private fun PotInspectorBottomSheet(
                 )
             }
 
-            if (wallet.isConnected) {
-                item {
-                    Surface(
-                        shape = MaterialTheme.shapes.medium,
-                        color = EmeraldContainer.copy(alpha = 0.55f),
-                        border = BorderStroke(1.dp, EmeraldSecondary.copy(alpha = 0.45f)),
-                        modifier = Modifier.fillMaxWidth(),
+            item {
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = EmeraldContainer.copy(alpha = 0.55f),
+                    border = BorderStroke(1.dp, EmeraldSecondary.copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        Text(
+                            text = if (wallet.isConnected) {
+                                "Hedera ${wallet.network.label.removePrefix("Hedera ")} • ${wallet.accountId}"
+                            } else {
+                                "HashPack WalletConnect (${wallet.network.label})"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = EmeraldOnContainer,
+                        )
+                        wallet.statusMessage?.let { msg ->
+                            Text(msg, style = MaterialTheme.typography.bodySmall, color = EmeraldSecondary)
+                        }
+                        wallet.errorMessage?.let { err ->
+                            Text(err, style = MaterialTheme.typography.bodySmall, color = CrimsonOnContainer)
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text(
-                                text = "Hedera ${wallet.network.label.removePrefix("Hedera ")} • ${wallet.accountId}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = EmeraldOnContainer,
-                            )
-                            wallet.statusMessage?.let { msg ->
-                                Text(msg, style = MaterialTheme.typography.bodySmall, color = EmeraldSecondary)
-                            }
-                            wallet.errorMessage?.let { err ->
-                                Text(err, style = MaterialTheme.typography.bodySmall, color = CrimsonOnContainer)
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            OutlinedButton(
+                                onClick = onOpenHbarDeposit,
+                                border = BorderStroke(1.dp, EmeraldSecondary.copy(alpha = 0.6f)),
+                                modifier = Modifier.weight(1f).minimumInteractiveComponentSize(),
                             ) {
+                                Text("Deposit HBAR", color = EmeraldSecondary, maxLines = 1)
+                            }
+                            Button(
+                                onClick = { onSubmitOnChainMicroBet(uiState.tier.bigBlind) },
+                                enabled = !wallet.isBusy && (wallet.hasSessionSigner || wallet.pokerContractId.isNotBlank()),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = EmeraldSecondary,
+                                    contentColor = ObsidianBg,
+                                ),
+                                modifier = Modifier.weight(1f).minimumInteractiveComponentSize(),
+                            ) {
+                                Text(
+                                    text = if (wallet.hasSessionSigner) "Bet On-Chain" else "Sign Bet (WC)",
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                )
+                            }
+                            if (uiState.isHandComplete && wallet.isConnected) {
                                 Button(
-                                    onClick = { onSubmitOnChainMicroBet(uiState.tier.bigBlind) },
-                                    enabled = !wallet.isBusy && wallet.hasSessionSigner,
+                                    onClick = onExecuteSmartContractPayout,
+                                    enabled = !wallet.isBusy && wallet.hasSessionSigner && wallet.pokerContractId.isNotBlank(),
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = EmeraldSecondary,
-                                        contentColor = ObsidianBg,
+                                        containerColor = GoldPrimary,
+                                        contentColor = GoldOnPrimary,
                                     ),
                                     modifier = Modifier.weight(1f).minimumInteractiveComponentSize(),
                                 ) {
-                                    Text("Bet On-Chain", fontWeight = FontWeight.Bold)
-                                }
-                                if (uiState.isHandComplete) {
-                                    Button(
-                                        onClick = onExecuteSmartContractPayout,
-                                        enabled = !wallet.isBusy && wallet.hasSessionSigner && wallet.pokerContractId.isNotBlank(),
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = GoldPrimary,
-                                            contentColor = GoldOnPrimary,
-                                        ),
-                                        modifier = Modifier.weight(1f).minimumInteractiveComponentSize(),
-                                    ) {
-                                        Text("Contract Payout", fontWeight = FontWeight.Bold)
-                                    }
+                                    Text("Payout", fontWeight = FontWeight.Bold, maxLines = 1)
                                 }
                             }
                         }
