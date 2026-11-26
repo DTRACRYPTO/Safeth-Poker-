@@ -1,0 +1,6 @@
+{
+  "name": "Safeth Poker",
+  "description": "Free-to-play Texas Hold'em poker cardroom with realistic visuals, automated pot settlement, and virtual practice chips.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">Safeth Poker</string>
+    <string name="practice_disclaimer">Safeth Cash Token • Hedera Hashgraph Ready</string>
+    <string name="nav_lobby">Cardroom</string>
+    <string name="nav_wallet">Wallet</string>
+    <string name="nav_ledger">Ledger</string>
+    <string name="action_fold">Fold</string>
+    <string name="action_check">Check</string>
+    <string name="action_call">Call</string>
+    <string name="action_bet">Bet</string>
+    <string name="action_raise">Raise</string>
+    <string name="action_all_in">All-In</string>
+    <string name="deal_next_hand">Deal Next Hand</string>
+    <string name="rebuy_chips">Refill Safeth Cash</string>
+</resources>

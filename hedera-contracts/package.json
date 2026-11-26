@@ -1,0 +1,13 @@
+{
+  "name": "safeth-poker-hedera-deploy",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "deploy:testnet": "node deploy-testnet.mjs"
+  },
+  "dependencies": {
+    "@hashgraph/sdk": "^2.60.0",
+    "solc": "^0.8.26"
+  }
+}
