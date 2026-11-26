@@ -80,8 +80,11 @@ import com.example.hedera.HederaPriceOracle
 import com.example.hedera.HederaWalletState
 import com.example.hedera.WagerAsset
 import com.example.poker.ui.components.SafethTokenLogo
+import com.example.poker.ui.components.TestnetContractLaunchCard
 import com.example.poker.ui.components.WalletBalanceComponent
+import com.example.poker.ui.components.WalletConnectSignRequestCard
 import com.example.poker.ui.components.formatChips
+import com.example.poker.ui.components.openExternalBrowserUrl
 import com.example.ui.theme.CardroomSurface
 import com.example.ui.theme.CardroomSurfaceHigh
 import com.example.ui.theme.CardroomSurfaceHighest
@@ -111,9 +114,16 @@ fun WalletConnectionScreen(
         contractId: String,
         privateKey: String,
     ) -> Unit,
-    onRefreshBalances: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onRefreshBalances: () -> Unit,
     onSelectAsset: (WagerAsset) -> Unit,
+    onSelectNetwork: (HederaNetwork) -> Unit,
+    onToggleAutoPairHashPack: (Boolean) -> Unit,
     onGenerateHashPackPairing: (HederaNetwork) -> String,
+    onGenerateDepositAddress: (Double, Boolean) -> Unit,
+    onCheckGeneratedDeposit: () -> Unit,
+    onPrepareDepositSignRequest: (Double) -> Unit,
+    onDismissPendingSignRequest: () -> Unit,
+    onDeployTestnetContracts: (String) -> Unit,
     onRefreshOracle: () -> Unit,
     onDepositHbarAndConvert: (Double) -> Unit,
     onConvertSafethCashToHbar: (Long) -> Unit,
@@ -248,19 +258,75 @@ fun WalletConnectionScreen(
                 }
             }
 
-            // Built-In HBAR Price Oracle & Two-Way 1c Peg Converter
+            // Built-In HBAR Price Oracle, Generated HBAR Deposit Address & Two-Way 1c Peg Converter
             item {
                 HbarDepositOracleCard(
                     inAppSafethCash = inAppSafethCash,
                     walletState = walletState,
                     onRefreshOracle = onRefreshOracle,
+                    onGenerateDepositAddress = onGenerateDepositAddress,
+                    onCheckGeneratedDeposit = onCheckGeneratedDeposit,
                     onDepositHbarAndConvert = onDepositHbarAndConvert,
                     onConvertSafethCashToHbar = onConvertSafethCashToHbar,
                     onToggleAutoConvertCashOut = onToggleAutoConvertCashOut,
+                    onCopyValue = { label, value ->
+                        clipboard.setText(AnnotatedString(value))
+                        coroutineScope.launch {
+                            snackbarHostState.showSnackbar("$label copied")
+                        }
+                    },
+                    onOpenHashPackPay = { payUrl, fallbackUri ->
+                        val launched = launchHashPackPaymentIntent(context, payUrl, fallbackUri)
+                        coroutineScope.launch {
+                            snackbarHostState.showSnackbar(
+                                if (launched) {
+                                    "Opening HashPack / Web3 wallet for HBAR deposit..."
+                                } else {
+                                    "Wallet app not detected — deposit address is ready to copy."
+                                }
+                            )
+                        }
+                    },
+                    onPrepareDepositSignRequest = onPrepareDepositSignRequest,
                 )
             }
 
-            // HashPack Wallet Connection Card
+            // WalletConnect v2 / Web3 Transaction Signing Card (when triggered)
+            walletState.pendingSignRequest?.let { signRequest ->
+                item {
+                    WalletConnectSignRequestCard(
+                        signRequest = signRequest,
+                        onOpenInHashPack = { deepLinkUrl, fallbackUri ->
+                            launchHashPackPaymentIntent(context, deepLinkUrl, fallbackUri)
+                        },
+                        onCopyPayload = { label, value ->
+                            clipboard.setText(AnnotatedString(value))
+                            coroutineScope.launch {
+                                snackbarHostState.showSnackbar("$label copied")
+                            }
+                        },
+                        onDismiss = onDismissPendingSignRequest,
+                    )
+                }
+            }
+
+            // Hedera Testnet dApp & Web3 Smart Contract Deployment Launcher
+            item {
+                TestnetContractLaunchCard(
+                    walletState = walletState,
+                    onDeployTestnetContracts = onDeployTestnetContracts,
+                    onOpenUrl = { url ->
+                        openExternalBrowserUrl(context, url)
+                    },
+                    onMissingBytecodeOrCredentials = { message ->
+                        coroutineScope.launch {
+                            snackbarHostState.showSnackbar(message)
+                        }
+                    },
+                )
+            }
+
+            // HashPack Auto-Pair dApp & Web3 Compatibility Card
             item {
                 ElevatedCard(
                     shape = MaterialTheme.shapes.large,
@@ -271,47 +337,94 @@ fun WalletConnectionScreen(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Surface(
-                                shape = CircleShape,
-                                color = EmeraldContainer,
-                                border = BorderStroke(1.dp, EmeraldSecondary.copy(alpha = 0.5f)),
-                                modifier = Modifier.size(38.dp),
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f),
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Default.AccountBalanceWallet,
-                                        contentDescription = null,
-                                        tint = EmeraldSecondary,
-                                        modifier = Modifier.size(20.dp),
+                                Surface(
+                                    shape = CircleShape,
+                                    color = EmeraldContainer,
+                                    border = BorderStroke(1.dp, EmeraldSecondary.copy(alpha = 0.5f)),
+                                    modifier = Modifier.size(38.dp),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Default.AccountBalanceWallet,
+                                            contentDescription = null,
+                                            tint = EmeraldSecondary,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column {
+                                    Text(
+                                        text = "HashPack Auto-Pair & Web3",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = TextPrimary,
+                                    )
+                                    Text(
+                                        text = "Auto-pairs WalletConnect v2 + Web3 EVM without sharing keys",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = TextSecondary,
                                     )
                                 }
                             }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column {
+                            Switch(
+                                checked = walletState.autoPairHashPackEnabled,
+                                onCheckedChange = onToggleAutoPairHashPack,
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = ObsidianBg,
+                                    checkedTrackColor = EmeraldSecondary,
+                                ),
+                                modifier = Modifier.testTag("auto_pair_hashpack_switch"),
+                            )
+                        }
+
+                        // Web3 CAIP-2 & EVM RPC compatibility badge
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = EmeraldContainer.copy(alpha = 0.38f),
+                            border = BorderStroke(1.dp, EmeraldSecondary.copy(alpha = 0.35f)),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
                                 Text(
-                                    text = "HashPack Wallet",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = TextPrimary,
+                                    text = walletState.web3NamespaceSummary,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = EmeraldSecondary,
+                                    modifier = Modifier.testTag("web3_namespace_summary"),
                                 )
                                 Text(
-                                    text = "Pair via WalletConnect / HashPack deep link without sharing private keys",
-                                    style = MaterialTheme.typography.bodySmall,
+                                    text = "EVM RPC: ${selectedNetwork.jsonRpcUrl} • Callback: ${walletState.dAppCallbackUri}",
+                                    style = MaterialTheme.typography.labelSmall,
                                     color = TextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
 
                         Button(
                             onClick = {
-                                val uri = onGenerateHashPackPairing(selectedNetwork)
-                                val launched = launchHashPackIntent(context, uri)
+                                val uri = walletState.hashPackPairingUri?.takeIf { walletState.autoPairHashPackEnabled }
+                                    ?: onGenerateHashPackPairing(selectedNetwork)
+                                val deepLink = walletState.hashPackDeepLinkUrl
+                                val launched = launchHashPackIntent(context, uri, deepLink)
                                 coroutineScope.launch {
                                     snackbarHostState.showSnackbar(
                                         if (launched) {
-                                            "Opening HashPack for ${selectedNetwork.label} pairing..."
+                                            "Auto-pairing Safeth Poker dApp in HashPack (${selectedNetwork.label})..."
                                         } else {
-                                            "HashPack app not detected — opening HashPack download & pairing URI ready to copy."
+                                            "HashPack app not detected — opening download & Web3 pairing URI ready to copy."
                                         }
                                     )
                                 }
@@ -331,7 +444,7 @@ fun WalletConnectionScreen(
                                 modifier = Modifier.size(18.dp),
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Connect with HashPack", fontWeight = FontWeight.Bold)
+                            Text("Auto-Pair in HashPack", fontWeight = FontWeight.Bold)
                         }
 
                         walletState.hashPackPairingUri?.let { pairingUri ->
@@ -359,7 +472,7 @@ fun WalletConnectionScreen(
                                         onClick = {
                                             clipboard.setText(AnnotatedString(pairingUri))
                                             coroutineScope.launch {
-                                                snackbarHostState.showSnackbar("WalletConnect pairing URI copied")
+                                                snackbarHostState.showSnackbar("HashPack Web3 pairing URI copied")
                                             }
                                         },
                                         colors = ButtonDefaults.filledTonalButtonColors(
@@ -404,7 +517,10 @@ fun WalletConnectionScreen(
                             HederaNetwork.entries.forEach { network ->
                                 FilterChip(
                                     selected = selectedNetwork == network,
-                                    onClick = { selectedNetwork = network },
+                                    onClick = {
+                                        selectedNetwork = network
+                                        onSelectNetwork(network)
+                                    },
                                     label = { Text(network.label) },
                                     colors = FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = GoldContainer,
@@ -420,13 +536,53 @@ fun WalletConnectionScreen(
                         OutlinedTextField(
                             value = accountId,
                             onValueChange = { accountId = it },
-                            label = { Text("Hedera Account ID") },
-                            placeholder = { Text("0.0.12345") },
+                            label = { Text("Hedera Account ID or 0x Web3 Address") },
+                            placeholder = { Text("0.0.12345 or 0x...") },
                             singleLine = true,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("wallet_account_input"),
                         )
+
+                        walletState.pairedAccountEvmAddress?.let { evmAddr ->
+                            Surface(
+                                shape = MaterialTheme.shapes.small,
+                                color = CardroomSurface,
+                                border = BorderStroke(1.dp, OutlineSubtle),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        text = "Web3 EVM: $evmAddr",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = EmeraldSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    IconButton(
+                                        onClick = {
+                                            clipboard.setText(AnnotatedString(evmAddr))
+                                            coroutineScope.launch {
+                                                snackbarHostState.showSnackbar("Web3 EVM address copied")
+                                            }
+                                        },
+                                        modifier = Modifier.size(32.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.ContentCopy,
+                                            contentDescription = "Copy EVM address",
+                                            tint = GoldPrimary,
+                                            modifier = Modifier.size(15.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
 
                         OutlinedTextField(
                             value = tokenId,
@@ -442,8 +598,8 @@ fun WalletConnectionScreen(
                         OutlinedTextField(
                             value = contractId,
                             onValueChange = { contractId = it },
-                            label = { Text("Poker Pool Smart Contract ID (Optional)") },
-                            placeholder = { Text("0.0.54321") },
+                            label = { Text("Poker Pool Contract ID or 0x EVM (Optional)") },
+                            placeholder = { Text("0.0.54321 or 0x...") },
                             singleLine = true,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -571,9 +727,14 @@ private fun HbarDepositOracleCard(
     inAppSafethCash: Long,
     walletState: HederaWalletState,
     onRefreshOracle: () -> Unit,
+    onGenerateDepositAddress: (Double, Boolean) -> Unit,
+    onCheckGeneratedDeposit: () -> Unit,
     onDepositHbarAndConvert: (Double) -> Unit,
     onConvertSafethCashToHbar: (Long) -> Unit,
     onToggleAutoConvertCashOut: (Boolean) -> Unit,
+    onCopyValue: (label: String, value: String) -> Unit,
+    onOpenHashPackPay: (payUrl: String, fallbackUri: String) -> Unit,
+    onPrepareDepositSignRequest: (Double) -> Unit,
 ) {
     var convertToHbarMode by remember { mutableStateOf(false) }
     var depositHbarInput by remember { mutableStateOf("5") }
@@ -921,10 +1082,143 @@ private fun HbarDepositOracleCard(
                 walletState.pokerContractId.isNotBlank()
 
             if (!convertToHbarMode) {
+                // Generated HBAR & Web3 EVM Deposit Address Section
+                val activeDeposit = walletState.activeDepositAddress
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = CardroomSurface,
+                    border = BorderStroke(1.dp, GoldPrimary.copy(alpha = 0.4f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("generated_deposit_address_card"),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "Generated HBAR & Web3 Deposit Address",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = GoldPrimary,
+                            )
+                            Text(
+                                text = "Chain ${walletState.network.evmChainId}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = EmeraldSecondary,
+                            )
+                        }
+
+                        if (activeDeposit != null) {
+                            DepositAddressCopyRow(
+                                label = "Hedera ID",
+                                value = activeDeposit.hederaAccountId,
+                                testTag = "deposit_hedera_address_text",
+                                copyButtonTag = "copy_deposit_hedera_button",
+                                onCopy = { onCopyValue("Hedera deposit address", activeDeposit.hederaAccountId) },
+                            )
+                            DepositAddressCopyRow(
+                                label = "Web3 EVM",
+                                value = activeDeposit.evmAddress,
+                                testTag = "deposit_evm_address_text",
+                                copyButtonTag = "copy_deposit_evm_button",
+                                onCopy = { onCopyValue("Web3 EVM deposit address", activeDeposit.evmAddress) },
+                            )
+                            DepositAddressCopyRow(
+                                label = "Memo",
+                                value = activeDeposit.depositMemo,
+                                testTag = "deposit_memo_text",
+                                copyButtonTag = "copy_deposit_memo_button",
+                                onCopy = { onCopyValue("Deposit memo", activeDeposit.depositMemo) },
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    val amount = parsedHbar.takeIf { it > 0.0 } ?: 5.0
+                                    onGenerateDepositAddress(amount, walletState.pokerContractId.isNotBlank())
+                                },
+                                border = BorderStroke(1.dp, GoldPrimary.copy(alpha = 0.55f)),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("generate_deposit_address_button"),
+                            ) {
+                                Text("New Address", color = GoldPrimary, maxLines = 1)
+                            }
+
+                            Button(
+                                onClick = {
+                                    if (activeDeposit != null) {
+                                        onOpenHashPackPay(activeDeposit.hashPackPayUrl, activeDeposit.eip681Web3Uri)
+                                    } else {
+                                        val amount = parsedHbar.takeIf { it > 0.0 } ?: 5.0
+                                        onGenerateDepositAddress(amount, walletState.pokerContractId.isNotBlank())
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = EmeraldSecondary,
+                                    contentColor = ObsidianBg,
+                                ),
+                                modifier = Modifier
+                                    .weight(1.1f)
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("pay_deposit_hashpack_button"),
+                            ) {
+                                Text("Pay in HashPack", fontWeight = FontWeight.Bold, maxLines = 1)
+                            }
+                        }
+
+                        FilledTonalButton(
+                            onClick = onCheckGeneratedDeposit,
+                            enabled = !walletState.isCheckingDeposit && activeDeposit != null,
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = EmeraldContainer,
+                                contentColor = EmeraldOnContainer,
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
+                                .testTag("check_deposit_balance_button"),
+                        ) {
+                            if (walletState.isCheckingDeposit) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    color = EmeraldSecondary,
+                                    strokeWidth = 2.dp,
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                            }
+                            Text(
+                                text = if (activeDeposit?.isFunded == true) {
+                                    "Deposit Confirmed • Check Again"
+                                } else {
+                                    "Verify Deposit & Auto-Convert to Safeth Cash"
+                                },
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                }
+
                 val canExecuteDeposit = hasSignerAndContract && parsedHbar > 0.0
                 Button(
-                    onClick = { onDepositHbarAndConvert(parsedHbar) },
-                    enabled = canExecuteDeposit,
+                    onClick = {
+                        if (canExecuteDeposit) {
+                            onDepositHbarAndConvert(parsedHbar)
+                        } else if (parsedHbar > 0.0) {
+                            onPrepareDepositSignRequest(parsedHbar)
+                        }
+                    },
+                    enabled = !walletState.isBusy && parsedHbar > 0.0,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = GoldPrimary,
                         contentColor = GoldOnPrimary,
@@ -940,7 +1234,14 @@ private fun HbarDepositOracleCard(
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Deposit HBAR & Convert to Safeth Cash", fontWeight = FontWeight.Bold)
+                    Text(
+                        text = if (canExecuteDeposit) {
+                            "Direct Contract Deposit & Convert"
+                        } else {
+                            "Sign HBAR Deposit via HashPack / Web3"
+                        },
+                        fontWeight = FontWeight.Bold,
+                    )
                 }
             } else {
                 val canExecuteRedeem = hasSignerAndContract &&
@@ -1001,7 +1302,7 @@ private fun HbarDepositOracleCard(
 
             if (!walletState.isConnected || !walletState.hasSessionSigner || walletState.pokerContractId.isBlank()) {
                 Text(
-                    text = "Connect your Hedera Account ID, Poker Pool Contract ID, and Session Signer Key below to execute on-chain conversions.",
+                    text = "Send HBAR to the generated address above from HashPack or Web3, or connect Account ID + Contract + Session Signer below for instant contract calls.",
                     style = MaterialTheme.typography.labelSmall,
                     color = TextSecondary,
                 )
@@ -1010,9 +1311,60 @@ private fun HbarDepositOracleCard(
     }
 }
 
-private fun launchHashPackIntent(context: Context, pairingUri: String): Boolean {
-    val deepLinkCandidates = listOf(
+@Composable
+private fun DepositAddressCopyRow(
+    label: String,
+    value: String,
+    testTag: String,
+    copyButtonTag: String,
+    onCopy: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = TextSecondary,
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodySmall,
+                color = TextPrimary,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag(testTag),
+            )
+        }
+        IconButton(
+            onClick = onCopy,
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .testTag(copyButtonTag),
+        ) {
+            Icon(
+                imageVector = Icons.Default.ContentCopy,
+                contentDescription = "Copy $label",
+                tint = GoldPrimary,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+    }
+}
+
+private fun launchHashPackIntent(
+    context: Context,
+    pairingUri: String,
+    preferredDeepLink: String? = null,
+): Boolean {
+    val deepLinkCandidates = listOfNotNull(
+        preferredDeepLink?.let { Uri.parse(it) },
         Uri.parse("https://link.hashpack.app/wc?uri=${Uri.encode(pairingUri)}"),
+        Uri.parse("hashpack://wc?uri=${Uri.encode(pairingUri)}"),
         Uri.parse(pairingUri),
     )
     for (uri in deepLinkCandidates) {
@@ -1036,6 +1388,29 @@ private fun launchHashPackIntent(context: Context, pairingUri: String): Boolean 
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         context.startActivity(fallbackIntent)
+    }
+    return false
+}
+
+private fun launchHashPackPaymentIntent(
+    context: Context,
+    hashPackPayUrl: String,
+    eip681Web3Uri: String,
+): Boolean {
+    val candidates = listOf(
+        Uri.parse(hashPackPayUrl),
+        Uri.parse(eip681Web3Uri),
+    )
+    for (uri in candidates) {
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            return true
+        } catch (_: ActivityNotFoundException) {
+            // Try Web3 EIP-681 fallback
+        }
     }
     return false
 }

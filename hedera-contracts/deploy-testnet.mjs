@@ -138,11 +138,33 @@ async function main() {
 
     const contractReceipt = await contractTx.getReceipt(client);
     const contractIdStr = contractReceipt.contractId.toString();
+    const contractEvmAddress = `0x${contractReceipt.contractId.toSolidityAddress().toLowerCase()}`;
+    const tokenEvmAddress = `0x${tokenSolidityAddress.toLowerCase()}`;
+
+    const manifest = {
+      network: "hedera:testnet",
+      evmChainId: 296,
+      caip2Evm: "eip155:296",
+      jsonRpcUrl: "https://testnet.hashio.io/api",
+      operatorAccountId: operatorIdStr,
+      safethCashTokenId: safethTokenIdStr,
+      safethCashTokenEvmAddress: tokenEvmAddress,
+      pokerPoolContractId: contractIdStr,
+      pokerPoolContractEvmAddress: contractEvmAddress,
+      initialHbarUsdMicros,
+      hashScanContractUrl: `https://hashscan.io/testnet/contract/${contractIdStr}`,
+      hashScanTokenUrl: `https://hashscan.io/testnet/token/${safethTokenIdStr}`,
+      deployedAt: new Date().toISOString(),
+    };
+    fs.writeFileSync(path.join(__dirname, "deployment-testnet.json"), JSON.stringify(manifest, null, 2));
 
     console.log("\n=== Hedera Testnet Deployment Complete ===");
     console.log(`Operator Account ID:    ${operatorIdStr}`);
-    console.log(`Safeth Cash Token ID:   ${safethTokenIdStr}`);
-    console.log(`Poker Pool Contract ID: ${contractIdStr}`);
+    console.log(`Safeth Cash Token ID:   ${safethTokenIdStr} (${tokenEvmAddress})`);
+    console.log(`Poker Pool Contract ID: ${contractIdStr} (${contractEvmAddress})`);
+    console.log(`Web3 Chain ID / RPC:    296 (eip155:296) • https://testnet.hashio.io/api`);
+    console.log(`HashScan Explorer:      https://hashscan.io/testnet/contract/${contractIdStr}`);
+    console.log("Saved manifest to hedera-contracts/deployment-testnet.json");
     console.log("Enter these IDs in the Safeth Poker app -> Wallet tab.");
   } finally {
     client.close();

@@ -7,6 +7,7 @@ import okhttp3.OkHttpClient
 import retrofit2.Retrofit
 import retrofit2.converter.moshi.MoshiConverterFactory
 import retrofit2.http.GET
+import retrofit2.http.Path
 import retrofit2.http.Query
 import java.util.concurrent.TimeUnit
 
@@ -70,10 +71,32 @@ data class HederaExchangeRateDetail(
     @Json(name = "expiration_time") val expirationTime: Long? = null,
 )
 
+/**
+ * Public Hedera Mirror Node account lookup supporting both Hedera IDs (0.0.x)
+ * and Web3 EVM addresses (0x...) for dual-stack Web3 compatibility.
+ */
+interface HederaMirrorAccountApi {
+    @GET("api/v1/accounts/{idOrAddress}")
+    suspend fun getAccountInfo(
+        @Path("idOrAddress") idOrAddress: String,
+    ): HederaMirrorAccountResponse
+}
+
+data class HederaMirrorAccountResponse(
+    @Json(name = "account") val account: String? = null,
+    @Json(name = "evm_address") val evmAddress: String? = null,
+    @Json(name = "balance") val balance: HederaMirrorAccountBalance? = null,
+)
+
+data class HederaMirrorAccountBalance(
+    @Json(name = "balance") val balanceTinybars: Long? = null,
+)
+
 object CryptoMarketRetrofitClient {
     const val COINGECKO_BASE_URL = "https://api.coingecko.com/"
     const val COINBASE_BASE_URL = "https://api.coinbase.com/"
     const val HEDERA_MIRROR_BASE_URL = "https://mainnet.mirrornode.hedera.com/"
+    const val HEDERA_TESTNET_MIRROR_BASE_URL = "https://testnet.mirrornode.hedera.com/"
 
     val defaultMoshi: Moshi by lazy {
         Moshi.Builder()
@@ -134,7 +157,22 @@ object CryptoMarketRetrofitClient {
             .create(HederaMirrorExchangeApi::class.java)
     }
 
+    fun createHederaMirrorAccountApi(
+        baseUrl: String = HEDERA_TESTNET_MIRROR_BASE_URL,
+        client: OkHttpClient = defaultOkHttpClient,
+        moshi: Moshi = defaultMoshi,
+    ): HederaMirrorAccountApi {
+        return Retrofit.Builder()
+            .baseUrl(baseUrl)
+            .client(client)
+            .addConverterFactory(MoshiConverterFactory.create(moshi))
+            .build()
+            .create(HederaMirrorAccountApi::class.java)
+    }
+
     val coinGeckoApi: CoinGeckoMarketApi by lazy { createCoinGeckoApi() }
     val coinbaseApi: CoinbaseSpotApi by lazy { createCoinbaseApi() }
     val hederaMirrorApi: HederaMirrorExchangeApi by lazy { createHederaMirrorApi() }
+    val hederaTestnetAccountApi: HederaMirrorAccountApi by lazy { createHederaMirrorAccountApi(HEDERA_TESTNET_MIRROR_BASE_URL) }
+    val hederaMainnetAccountApi: HederaMirrorAccountApi by lazy { createHederaMirrorAccountApi(HEDERA_MIRROR_BASE_URL) }
 }

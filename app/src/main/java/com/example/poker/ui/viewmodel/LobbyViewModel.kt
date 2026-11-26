@@ -115,6 +115,44 @@ class LobbyViewModel(
         return hederaWalletManager.generateHashPackPairingUri(network)
     }
 
+    fun setAutoPairHashPack(enabled: Boolean) {
+        hederaWalletManager.setAutoPairHashPackEnabled(enabled)
+    }
+
+    fun selectHederaNetwork(network: HederaNetwork) {
+        hederaWalletManager.selectNetwork(network)
+    }
+
+    fun generateHbarDepositAddress(requestedHbarAmount: Double, usePoolContract: Boolean = false) {
+        hederaWalletManager.generateHbarDepositAddress(
+            requestedHbarAmount = requestedHbarAmount,
+            usePoolContract = usePoolContract,
+        )
+    }
+
+    fun checkGeneratedDepositAndConvert() {
+        viewModelScope.launch {
+            val creditedSafeth = hederaWalletManager.checkGeneratedDepositAndConvert()
+            if (creditedSafeth != null && creditedSafeth > 0L) {
+                repository.creditSafethCashDeposit(creditedSafeth)
+            }
+        }
+    }
+
+    fun prepareDepositSigningRequest(hbarAmount: Double) {
+        hederaWalletManager.prepareDepositSigningRequest(hbarAmount)
+    }
+
+    fun dismissPendingSignRequest() {
+        hederaWalletManager.dismissPendingSignRequest()
+    }
+
+    fun deploySafethDAppToTestnet(contractBytecodeHex: String) {
+        viewModelScope.launch {
+            hederaWalletManager.deploySafethDAppToTestnet(contractBytecodeHex)
+        }
+    }
+
     fun disconnectHederaWallet() {
         hederaWalletManager.disconnect()
     }
