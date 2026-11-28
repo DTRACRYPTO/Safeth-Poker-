@@ -124,6 +124,7 @@ fun PokerTable(
     modifier: Modifier = Modifier,
     handNumber: Int = 0,
     isHandComplete: Boolean = false,
+    tier: com.example.poker.engine.TableTier = com.example.poker.engine.TableTier.EMERALD_CLUB,
 ) {
     BoxWithConstraints(
         modifier = modifier
@@ -146,6 +147,7 @@ fun PokerTable(
             content = {
                 // 1. Felt, walnut rail & brass inlay background
                 PokerTableFeltCanvas(
+                    tier = tier,
                     modifier = Modifier
                         .fillMaxSize()
                         .pokerTableSlot(PokerTableSlotRole.FeltBackground),

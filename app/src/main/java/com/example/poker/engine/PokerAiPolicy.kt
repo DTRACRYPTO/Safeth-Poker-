@@ -35,22 +35,27 @@ object PokerAiPolicy {
         potTotal: Long,
         bigBlind: Long,
         random: Random = Random.Default,
+        roomLoosenessOffset: Double = 0.0,
+        roomAggressionMultiplier: Double = 1.0,
     ): PokerDecision {
         val toCall = (currentHighBet - seatStreetBet).coerceAtLeast(0L)
         if (seatStack <= 0L) return PokerDecision.Check
 
+        val effectiveLooseness = (persona.looseness + roomLoosenessOffset).coerceIn(0.15, 0.90)
+        val effectiveAggression = (persona.aggression * roomAggressionMultiplier).coerceIn(0.20, 0.98)
+
         val strength = estimateHandStrength(holeCards, communityCards)
         val noise = (random.nextDouble() - 0.5) * 0.16
-        val perceivedStrength = (strength + noise + (persona.looseness - 0.45) * 0.15).coerceIn(0.0, 1.0)
+        val perceivedStrength = (strength + noise + (effectiveLooseness - 0.45) * 0.15).coerceIn(0.0, 1.0)
 
         val potOdds = if (toCall == 0L) 0.0 else toCall.toDouble() / (potTotal + toCall).coerceAtLeast(1L)
 
         // When facing no bet (can check)
         if (toCall == 0L) {
-            val shouldBet = perceivedStrength > (0.62 - persona.aggression * 0.18)
+            val shouldBet = perceivedStrength > (0.62 - effectiveAggression * 0.18)
             if (!shouldBet) return PokerDecision.Check
 
-            val desiredRaise = currentHighBet + maxOf(bigBlind, (potTotal * (0.45 + persona.aggression * 0.35)).toLong())
+            val desiredRaise = currentHighBet + maxOf(bigBlind, (potTotal * (0.45 + effectiveAggression * 0.35)).toLong())
             val snapped = roundToStep(desiredRaise, bigBlind / 2)
             return buildRaiseOrAllIn(
                 desiredTotalBet = maxOf(minRaiseTo, snapped),
@@ -63,7 +68,7 @@ object PokerAiPolicy {
 
         // Facing a bet
         if (toCall >= seatStack) {
-            val callThreshold = 0.54 - persona.looseness * 0.12
+            val callThreshold = 0.54 - effectiveLooseness * 0.12
             return if (perceivedStrength >= callThreshold || potOdds < 0.20 && perceivedStrength > 0.35) {
                 PokerDecision.AllIn
             } else {
@@ -72,7 +77,7 @@ object PokerAiPolicy {
         }
 
         // Strong hand -> raise or call
-        if (perceivedStrength > 0.74 && random.nextDouble() < persona.aggression) {
+        if (perceivedStrength > 0.74 && random.nextDouble() < effectiveAggression) {
             val raiseAmt = currentHighBet + maxOf(bigBlind * 2, (potTotal * 0.65).toLong())
             val snapped = roundToStep(raiseAmt, bigBlind / 2)
             return buildRaiseOrAllIn(
@@ -85,7 +90,7 @@ object PokerAiPolicy {
         }
 
         // Pot-odds aware call vs fold
-        val requiredEquity = (potOdds * 1.15).coerceAtMost(0.55)
+        val requiredEquity = (potOdds * (1.15 - roomLoosenessOffset * 0.4)).coerceIn(0.05, 0.55)
         return if (perceivedStrength >= requiredEquity || (toCall <= bigBlind && perceivedStrength > 0.24)) {
             PokerDecision.Call
         } else {

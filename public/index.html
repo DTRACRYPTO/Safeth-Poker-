@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Safeth Poker &amp; Casino Lounge — Hedera Web3 Cardroom</title>
+  <meta name="description" content="Safeth Poker &amp; Casino Lounge powered by Safeth Cash on Hedera Hashgraph. Colored Texas Hold'em tables, Blackjack, European Roulette, 777 Slots, and HashPack WalletConnect HBAR deposits." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #070d0b;
+      --surface: #0f1b17;
+      --surface-high: #15251f;
+      --border: rgba(227, 193, 110, 0.22);
+      --border-subtle: rgba(255, 255, 255, 0.08);
+      --gold: #e3c16e;
+      --gold-bright: #f5db93;
+      --emerald: #5ad2a0;
+      --sapphire: #5bc0eb;
+      --amethyst: #ba7aff;
+      --crimson: #ff8a8a;
+      --text: #f4f7f5;
+      --muted: #9eb3aa;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background:
+        radial-gradient(900px 500px at 15% -5%, rgba(20, 97, 69, 0.35), transparent 60%),
+        radial-gradient(800px 500px at 88% 8%, rgba(227, 193, 110, 0.14), transparent 55%),
+        var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 1140px;
+      margin: 0 auto;
+      padding: 0 20px;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    /* Navigation */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      backdrop-filter: blur(14px);
+      background: rgba(7, 13, 11, 0.84);
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .nav-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 70px;
+      gap: 16px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-weight: 800;
+      font-size: 1.1rem;
+      letter-spacing: 0.02em;
+    }
+
+    .brand-mark {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      background: radial-gradient(circle at 30% 30%, #f5db93, #9f7928);
+      color: #09120f;
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 800;
+      box-shadow: 0 0 20px rgba(227, 193, 110, 0.3);
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      color: var(--muted);
+      font-size: 0.92rem;
+      font-weight: 500;
+    }
+
+    .nav-links a:hover {
+      color: var(--gold);
+    }
+
+    .nav-badge {
+      padding: 7px 14px;
+      border-radius: 999px;
+      background: rgba(90, 210, 160, 0.14);
+      border: 1px solid rgba(90, 210, 160, 0.45);
+      color: var(--emerald);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.78rem;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    /* Hero */
+    .hero {
+      padding: 68px 0 48px;
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 32px;
+      align-items: center;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(227, 193, 110, 0.12);
+      border: 1px solid var(--border);
+      color: var(--gold);
+      font-size: 0.82rem;
+      font-weight: 600;
+      margin-bottom: 18px;
+    }
+
+    h1 {
+      font-size: clamp(2.1rem, 4.4vw, 3.45rem);
+      line-height: 1.1;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin-bottom: 18px;
+    }
+
+    .gradient-text {
+      background: linear-gradient(120deg, var(--gold-bright), var(--emerald));
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .hero p {
+      color: var(--muted);
+      font-size: 1.05rem;
+      max-width: 580px;
+      margin-bottom: 26px;
+    }
+
+    .cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 13px 22px;
+      border-radius: 12px;
+      font-weight: 700;
+      font-size: 0.95rem;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+    }
+
+    .btn:hover {
+      transform: translateY(-1px);
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--gold-bright), #c89f43);
+      color: #0b1410;
+      box-shadow: 0 10px 26px rgba(227, 193, 110, 0.22);
+    }
+
+    .btn-outline {
+      background: var(--surface);
+      color: var(--text);
+      border-color: var(--border);
+    }
+
+    .btn-outline:hover {
+      border-color: var(--emerald);
+      color: var(--emerald);
+    }
+
+    /* Live Converter / Telemetry Panel */
+    .panel {
+      background: linear-gradient(160deg, var(--surface-high), var(--surface));
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 24px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    }
+
+    .panel-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.85rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--gold);
+      font-weight: 700;
+      margin-bottom: 16px;
+    }
+
+    .peg-box {
+      background: rgba(0, 0, 0, 0.34);
+      border: 1px solid var(--border-subtle);
+      border-radius: 14px;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+
+    .peg-input-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 8px;
+    }
+
+    .peg-input {
+      width: 140px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      color: var(--text);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 1.05rem;
+      font-weight: 700;
+      padding: 8px 12px;
+      outline: none;
+    }
+
+    .peg-output {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 1.2rem;
+      font-weight: 800;
+      color: var(--emerald);
+    }
+
+    .mini-stats {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+
+    .mini-stat {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border-subtle);
+      border-radius: 12px;
+      padding: 12px;
+    }
+
+    .mini-stat span {
+      display: block;
+      font-size: 0.76rem;
+      color: var(--muted);
+    }
+
+    .mini-stat strong {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.92rem;
+      color: var(--text);
+    }
+
+    /* Section Headings */
+    section {
+      padding: 46px 0;
+    }
+
+    .section-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+
+    .section-head h2 {
+      font-size: clamp(1.5rem, 2.8vw, 2.1rem);
+      font-weight: 800;
+      letter-spacing: -0.01em;
+    }
+
+    .section-head p {
+      color: var(--muted);
+      font-size: 0.96rem;
+    }
+
+    /* Colored Rooms Grid */
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 18px;
+    }
+
+    .room-card {
+      position: relative;
+      border-radius: 18px;
+      padding: 20px;
+      background: var(--surface);
+      border: 1px solid var(--border-subtle);
+      overflow: hidden;
+      transition: transform 0.18s ease, border-color 0.18s ease;
+    }
+
+    .room-card:hover {
+      transform: translateY(-3px);
+    }
+
+    .room-swatch {
+      height: 8px;
+      border-radius: 999px;
+      margin-bottom: 14px;
+    }
+
+    .odds-badge {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.74rem;
+      font-weight: 700;
+      margin-bottom: 10px;
+    }
+
+    .room-card h3 {
+      font-size: 1.12rem;
+      margin-bottom: 6px;
+    }
+
+    .room-card p {
+      color: var(--muted);
+      font-size: 0.88rem;
+      margin-bottom: 14px;
+    }
+
+    .room-meta {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.78rem;
+      color: var(--text);
+      padding-top: 10px;
+      border-top: 1px solid var(--border-subtle);
+    }
+
+    /* Token Registry */
+    .token-card {
+      background: var(--surface-high);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .token-id-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: rgba(0, 0, 0, 0.35);
+      border: 1px solid var(--border-subtle);
+      border-radius: 12px;
+      padding: 10px 14px;
+    }
+
+    .token-id {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: var(--gold-bright);
+    }
+
+    .copy-btn {
+      background: rgba(90, 210, 160, 0.14);
+      border: 1px solid rgba(90, 210, 160, 0.45);
+      color: var(--emerald);
+      border-radius: 8px;
+      padding: 6px 12px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    /* Security notice */
+    .security-banner {
+      background: linear-gradient(120deg, rgba(115, 28, 44, 0.28), rgba(15, 27, 23, 0.9));
+      border: 1px solid rgba(255, 138, 138, 0.35);
+      border-radius: 18px;
+      padding: 22px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    footer {
+      border-top: 1px solid var(--border-subtle);
+      padding: 30px 0 42px;
+      color: var(--muted);
+      font-size: 0.86rem;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    @media (max-width: 960px) {
+      .hero {
+        grid-template-columns: 1fr;
+      }
+      .grid-4 {
+        grid-template-columns: repeat(2, 1fr);
+      }
+      .grid-3 {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 640px) {
+      .nav-links {
+        display: none;
+      }
+      .grid-4,
+      .grid-2 {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container nav-inner">
+      <a href="#" class="brand">
+        <span class="brand-mark">S₵</span>
+        <span>Safeth Poker &amp; Casino</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary Navigation">
+        <a href="#poker-rooms">Poker Rooms</a>
+        <a href="#casino-rooms">Casino Games</a>
+        <a href="#hedera-web3">Hedera Web3</a>
+        <a href="#tokens">Token Registry</a>
+      </nav>
+      <span class="nav-badge">Hedera HTS • Web3 Ready</span>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Hero Section -->
+    <section class="hero">
+      <div>
+        <div class="pill">HashPack WalletConnect v2 • eip155:296 &amp; hedera:testnet</div>
+        <h1>
+          High-Craft <span class="gradient-text">Safeth Cash</span> Cardroom &amp; Casino Lounge
+        </h1>
+        <p>
+          Play Texas Hold'em across four custom-felt rooms with distinct odds, plus Safeth Cash Blackjack, European Roulette, and Neon 777 Slots — backed by instant HBAR deposit addresses and Hedera Testnet smart-contract settlement.
+        </p>
+        <div class="cta-row">
+          <a href="#casino-rooms" class="btn btn-primary">Explore Casino Rooms</a>
+          <a href="#tokens" class="btn btn-outline">Verify Hedera Tokens</a>
+        </div>
+      </div>
+
+      <aside class="panel" aria-label="HBAR to Safeth Cash Live Peg">
+        <div class="panel-title">
+          <span>HBAR → Safeth Cash Bridge</span>
+          <span style="color: var(--emerald);">1 SAFETH = $0.01 USD</span>
+        </div>
+
+        <div class="peg-box">
+          <label for="hbarInput" style="font-size: 0.82rem; color: var(--muted);">
+            Simulate HBAR Deposit (Live 1¢ Safeth Cash Peg @ $0.20/HBAR ref)
+          </label>
+          <div class="peg-input-row">
+            <input id="hbarInput" class="peg-input" type="number" min="1" step="1" value="25" />
+            <span style="color: var(--muted);">ℏ →</span>
+            <span id="safethOutput" class="peg-output">+500 SAFETH</span>
+          </div>
+        </div>
+
+        <div class="mini-stats">
+          <div class="mini-stat">
+            <span>WalletConnect Auto-Pair</span>
+            <strong>HashPack + Web3 EIP-681</strong>
+          </div>
+          <div class="mini-stat">
+            <span>Smart Contract Pool</span>
+            <strong>SafethPokerPool (HBAR)</strong>
+          </div>
+          <div class="mini-stat">
+            <span>Official Safeth Token</span>
+            <strong>0.0.2015654</strong>
+          </div>
+          <div class="mini-stat">
+            <span>Official Safeth Cash</span>
+            <strong>0.0.1464649</strong>
+          </div>
+        </div>
+      </aside>
+    </section>
+
+    <!-- 4 Colored Poker Felt Rooms -->
+    <section id="poker-rooms">
+      <div class="section-head">
+        <div>
+          <h2>4 Distinct Poker Rooms &amp; Odds Profiles</h2>
+          <p>Every Texas Hold'em table features a custom felt palette, unique AI looseness/aggression tuning, and high-hand bonus odds.</p>
+        </div>
+      </div>
+
+      <div class="grid-4">
+        <article class="room-card" style="border-color: rgba(91, 192, 235, 0.35);">
+          <div class="room-swatch" style="background: linear-gradient(90deg, #145275, #5bc0eb);"></div>
+          <span class="odds-badge" style="background: rgba(91, 192, 235, 0.15); color: var(--sapphire);">1.20× Soft Odds</span>
+          <h3>Sapphire Velvet</h3>
+          <p>Forgiving pot-odds thresholds designed for relaxed low-stakes sessions.</p>
+          <div class="room-meta">Blinds 5 / 10 • Buy-in 200–1,000 SAFETH</div>
+        </article>
+
+        <article class="room-card" style="border-color: rgba(90, 210, 160, 0.35);">
+          <div class="room-swatch" style="background: linear-gradient(90deg, #146145, #5ad2a0);"></div>
+          <span class="odds-badge" style="background: rgba(90, 210, 160, 0.15); color: var(--emerald);">1.50× Balanced</span>
+          <h3>Emerald Club</h3>
+          <p>Classic casino baize with balanced ranges and 1.50× high-hand bonus multipliers.</p>
+          <div class="room-meta">Blinds 25 / 50 • Buy-in 1,000–5,000 SAFETH</div>
+        </article>
+
+        <article class="room-card" style="border-color: rgba(227, 193, 110, 0.4);">
+          <div class="room-swatch" style="background: linear-gradient(90deg, #532766, #e3c16e);"></div>
+          <span class="odds-badge" style="background: rgba(227, 193, 110, 0.15); color: var(--gold);">2.00× Showdown</span>
+          <h3>Imperial Amethyst</h3>
+          <p>High-variance amethyst felt with sharper raises and double showdown rewards.</p>
+          <div class="room-meta">Blinds 100 / 200 • Buy-in 2,500–10,000 SAFETH</div>
+        </article>
+
+        <article class="room-card" style="border-color: rgba(255, 138, 138, 0.4);">
+          <div class="room-swatch" style="background: linear-gradient(90deg, #731c2c, #ff8a8a);"></div>
+          <span class="odds-badge" style="background: rgba(255, 138, 138, 0.15); color: var(--crimson);">2.50× Royal VIP</span>
+          <h3>Crimson VIP</h3>
+          <p>Deep-stack shark table featuring turbo aggression and maximum 2.50× bonus odds.</p>
+          <div class="room-meta">Blinds 250 / 500 • Buy-in 5,000–25,000 SAFETH</div>
+        </article>
+      </div>
+    </section>
+
+    <!-- New Safeth Cash Casino Rooms -->
+    <section id="casino-rooms">
+      <div class="section-head">
+        <div>
+          <h2>Safeth Cash Casino Rooms</h2>
+          <p>Blackjack, European Roulette, and Safeth 777 Slots — each with custom graphics, table colors, dedicated SFX, and looping Slots lounge music.</p>
+        </div>
+      </div>
+
+      <div class="grid-3">
+        <article class="room-card" style="border-color: rgba(90, 210, 160, 0.4);">
+          <div class="room-swatch" style="background: linear-gradient(90deg, #0e5e5b, #1a4b6e);"></div>
+          <span class="odds-badge" style="background: rgba(90, 210, 160, 0.15); color: var(--emerald);">3:2 Classic &amp; 2:1 VIP</span>
+          <h3>Blackjack Lounge</h3>
+          <p>Switch between Teal Classic 3:2 or Gold Boosted 2:1 with a 5-Card Charlie bonus, animated ivory cards, Hit, Stand, and Double Down.</p>
+          <div class="room-meta">Custom card deal &amp; bust SFX • In-room HBAR Deposit</div>
+        </article>
+
+        <article class="room-card" style="border-color: rgba(255, 138, 138, 0.4);">
+          <div class="room-swatch" style="background: linear-gradient(90deg, #63182a, #1d4d41);"></div>
+          <span class="odds-badge" style="background: rgba(255, 138, 138, 0.15); color: var(--crimson);">35:1 &amp; 40:1 Boost</span>
+          <h3>European Roulette</h3>
+          <p>Authentic 37-pocket wheel animation with ivory ball physics, outside bets, dozens, and straight number payouts up to 40:1.</p>
+          <div class="room-meta">Wheel spin &amp; pocket drop SFX • Recent number tracker</div>
+        </article>
+
+        <article class="room-card" style="border-color: rgba(186, 122, 255, 0.42);">
+          <div class="room-swatch" style="background: linear-gradient(90deg, #361459, #ba7aff);"></div>
+          <span class="odds-badge" style="background: rgba(186, 122, 255, 0.18); color: var(--amethyst);">96.5%–98.0% RTP + Music</span>
+          <h3>Safeth 777 Slots</h3>
+          <p>3×3 neon amethyst &amp; emerald-gold vault cabinet, 5 paylines, Turbo Spin mode, 2× Jackpot Boost, and synthesized looping lounge music.</p>
+          <div class="room-meta">Looping lounge soundtrack toggle • Jackpot chimes</div>
+        </article>
+      </div>
+    </section>
+
+    <!-- Hedera Token Registry & Web3 Launch -->
+    <section id="tokens">
+      <div class="section-head">
+        <div>
+          <h2>Official Hedera Token Registry &amp; Testnet Setup</h2>
+          <p>Verified Hedera Token Service (HTS) IDs on DragonGlass Explorer alongside non-custodial HashPack WalletConnect signing.</p>
+        </div>
+      </div>
+
+      <div id="hedera-web3" class="grid-2">
+        <div class="token-card">
+          <div style="display: flex; justify-content: space-between; align-items: center;">
+            <h3>Safeth Token (SAFETH)</h3>
+            <span class="nav-badge">Mainnet HTS</span>
+          </div>
+          <p style="color: var(--muted); font-size: 0.9rem;">Primary ecosystem governance &amp; utility token tracked via DragonGlass and Hedera Mirror Nodes.</p>
+          <div class="token-id-row">
+            <span class="token-id" id="safethTokenId">0.0.2015654</span>
+            <button class="copy-btn" type="button" onclick="copyToken('0.0.2015654', this)">Copy ID</button>
+          </div>
+          <a class="btn btn-outline" href="https://app.dragonglass.me/hedera/tokens/0.0.2015654" target="_blank" rel="noopener noreferrer">
+            Open Safeth Token on DragonGlass ↗
+          </a>
+        </div>
+
+        <div class="token-card">
+          <div style="display: flex; justify-content: space-between; align-items: center;">
+            <h3>Safeth Cash (SAFETH CASH)</h3>
+            <span class="nav-badge" style="color: var(--gold); border-color: var(--border); background: rgba(227,193,110,0.12);">Gaming Currency</span>
+          </div>
+          <p style="color: var(--muted); font-size: 0.9rem;">1¢-pegged table &amp; casino chip unit across Texas Hold'em, Blackjack, Roulette, and Slots.</p>
+          <div class="token-id-row">
+            <span class="token-id" id="safethCashId">0.0.1464649</span>
+            <button class="copy-btn" type="button" onclick="copyToken('0.0.1464649', this)">Copy ID</button>
+          </div>
+          <a class="btn btn-outline" href="https://app.dragonglass.me/hedera/tokens/0.0.1464649" target="_blank" rel="noopener noreferrer">
+            Open Safeth Cash on DragonGlass ↗
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Non-custodial Key Safety Banner -->
+    <section>
+      <div class="security-banner">
+        <div style="max-width: 720px;">
+          <h3 style="color: #ff9f9f; margin-bottom: 4px;">Zero-Custody Wallet Security Notice</h3>
+          <p style="color: var(--muted); font-size: 0.92rem;">
+            Never enter or share your mainnet token wallet private key anywhere. Safeth Poker pairs cleanly with <strong>HashPack via WalletConnect v2</strong> so you sign HBAR deposits securely inside HashPack, while Hedera Testnet dry-runs generate disposable in-memory session keys only.
+          </p>
+        </div>
+        <span class="nav-badge" style="color: #ff9f9f; border-color: rgba(255,138,138,0.45); background: rgba(255,138,138,0.1);">
+          Client-Side Signing Only
+        </span>
+      </div>
+    </section>
+  </main>
+
+  <footer class="container">
+    <span>© 2026 Safeth Poker &amp; Casino Lounge • Powered by Hedera Hashgraph</span>
+    <span>Netlify Static Deploy Ready • Safe Non-Custodial Web3 Architecture</span>
+  </footer>
+
+  <script>
+    const hbarInput = document.getElementById('hbarInput');
+    const safethOutput = document.getElementById('safethOutput');
+
+    function updatePegPreview() {
+      const hbar = Math.max(0, parseFloat(hbarInput.value) || 0);
+      const safethCash = Math.floor(hbar * 20); // $0.20/HBAR -> 20 cents = 20 SAFETH per HBAR
+      safethOutput.textContent = `+${safethCash.toLocaleString()} SAFETH`;
+    }
+
+    hbarInput.addEventListener('input', updatePegPreview);
+
+    function copyToken(tokenId, button) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(tokenId).then(() => {
+          const prev = button.textContent;
+          button.textContent = 'Copied!';
+          setTimeout(() => { button.textContent = prev; }, 1600);
+        });
+      }
+    }
+  </script>
+</body>
+</html>

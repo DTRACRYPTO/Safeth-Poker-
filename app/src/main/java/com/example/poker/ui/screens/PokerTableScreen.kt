@@ -198,6 +198,7 @@ fun PokerTableScreen(
             onPotClick = { showLedgerSheet = true },
             handNumber = uiState.handNumber,
             isHandComplete = uiState.isHandComplete,
+            tier = uiState.tier,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
@@ -353,9 +354,9 @@ private fun TopTableHeader(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = "Hand #${uiState.handNumber} • ${uiState.street.label} • Blinds ${uiState.tier.blindsLabel}",
+                    text = "Hand #${uiState.handNumber} • ${uiState.street.label} • Blinds ${uiState.tier.blindsLabel} • ${uiState.tier.oddsBadge}",
                     style = MaterialTheme.typography.bodySmall,
-                    color = GoldPrimary,
+                    color = androidx.compose.ui.graphics.Color(uiState.tier.accentColorArgb),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

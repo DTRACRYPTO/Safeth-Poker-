@@ -29,6 +29,8 @@ import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material3.AlertDialog
@@ -66,6 +68,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.annotation.DrawableRes
 import com.example.R
 import com.example.poker.engine.TableTier
 import com.example.poker.ui.components.ChipStackBadge
@@ -96,6 +99,9 @@ fun LobbyScreen(
     onUpdateAlias: (String) -> Unit,
     onOpenWalletScreen: () -> Unit,
     onEnterTable: (TableTier, Long) -> Unit,
+    onEnterBlackjack: () -> Unit = {},
+    onEnterRoulette: () -> Unit = {},
+    onEnterSlots: () -> Unit = {},
     onInitiateWalletConnect: () -> Unit = {},
     onRequestHbarDepositSign: (Double) -> Unit = {},
     onVerifyHbarDeposit: () -> Unit = {},
@@ -336,12 +342,68 @@ fun LobbyScreen(
                 }
             }
 
-            // 3 Stake Tiers
+            // 4 Colored Poker Stake Rooms with Distinct Odds
             items(TableTier.entries, key = { it.id }) { tier ->
                 TableTierCard(
                     tier = tier,
                     canAffordMin = profile.practiceChips >= tier.minBuyIn,
                     onClick = { selectedTierForBuyIn = tier },
+                )
+            }
+
+            // Casino Arcade Rooms for Safeth Cash
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "Safeth Cash Casino Rooms",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = TextPrimary,
+                    )
+                    Text(
+                        text = "Unique table themes, custom odds modes, and dedicated room audio",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                    )
+                }
+            }
+
+            item {
+                CasinoArcadeRoomCard(
+                    title = "Blackjack",
+                    subtitle = "Teal Classic 3:2 or Gold Boosted 2:1 (with 5-Card Charlie)",
+                    badge = "3:2 & 2:1 Odds",
+                    accentColor = Color(0xFF5AD2A0),
+                    imageRes = R.drawable.img_room_blackjack,
+                    contentDesc = "Safeth Cash Blackjack room card",
+                    testTag = "casino_room_blackjack",
+                    onClick = onEnterBlackjack,
+                )
+            }
+
+            item {
+                CasinoArcadeRoomCard(
+                    title = "European Roulette",
+                    subtitle = "Crimson 35:1 Classic & Royal Emerald 40:1 Straight Boost",
+                    badge = "35:1 & 40:1",
+                    accentColor = Color(0xFFFF8A8A),
+                    imageRes = R.drawable.img_room_roulette,
+                    contentDesc = "Safeth Cash Roulette room card",
+                    testTag = "casino_room_roulette",
+                    onClick = onEnterRoulette,
+                )
+            }
+
+            item {
+                CasinoArcadeRoomCard(
+                    title = "Safeth 777 Slots",
+                    subtitle = "Amethyst Lounge & 2× Jackpot Vault • Looping Lounge Music",
+                    badge = "Up to 98% RTP",
+                    accentColor = Color(0xFFBA7AFF),
+                    imageRes = R.drawable.img_room_slots,
+                    contentDesc = "Safeth Cash Slots room card",
+                    testTag = "casino_room_slots",
+                    showMusicPill = true,
+                    onClick = onEnterSlots,
                 )
             }
 
@@ -428,11 +490,8 @@ private fun TableTierCard(
     canAffordMin: Boolean,
     onClick: () -> Unit,
 ) {
-    val accent = when (tier) {
-        TableTier.MICRO_VELVET -> EmeraldSecondary
-        TableTier.EMERALD_CLUB -> GoldPrimary
-        TableTier.GOLD_SALON -> Color(0xFFF3D992)
-    }
+    val accent = Color(tier.accentColorArgb)
+    val feltSwatch = Color(tier.feltCenterArgb)
 
     Surface(
         modifier = Modifier
@@ -442,7 +501,7 @@ private fun TableTierCard(
             .testTag("tier_card_${tier.id}"),
         shape = MaterialTheme.shapes.medium,
         color = CardroomSurfaceHigh,
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
+        border = BorderStroke(1.2.dp, accent.copy(alpha = 0.45f)),
     ) {
         Row(
             modifier = Modifier
@@ -457,8 +516,8 @@ private fun TableTierCard(
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = accent.copy(alpha = 0.14f),
-                    border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+                    color = feltSwatch,
+                    border = BorderStroke(1.5.dp, accent),
                     modifier = Modifier.size(44.dp),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -467,6 +526,7 @@ private fun TableTierCard(
                                 TableTier.MICRO_VELVET -> Icons.Default.Casino
                                 TableTier.EMERALD_CLUB -> Icons.Outlined.Groups
                                 TableTier.GOLD_SALON -> Icons.Default.EmojiEvents
+                                TableTier.CRIMSON_ROYALE -> Icons.Default.LocalFireDepartment
                             },
                             contentDescription = null,
                             tint = accent,
@@ -476,13 +536,31 @@ private fun TableTierCard(
                 }
                 Spacer(modifier = Modifier.width(14.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = tier.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = TextPrimary,
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = accent.copy(alpha = 0.16f),
+                            border = BorderStroke(1.dp, accent.copy(alpha = 0.5f)),
+                        ) {
+                            Text(
+                                text = tier.oddsBadge,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = accent,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
                     Text(
-                        text = tier.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = TextPrimary,
-                    )
-                    Text(
-                        text = tier.subtitle,
+                        text = "${tier.subtitle} • ${tier.oddsLabel}",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary,
                     )
@@ -518,6 +596,116 @@ private fun TableTierCard(
                 contentDescription = if (canAffordMin) "Open ${tier.title} buy-in" else "Refill needed",
                 tint = accent,
             )
+        }
+    }
+}
+
+@Composable
+private fun CasinoArcadeRoomCard(
+    title: String,
+    subtitle: String,
+    badge: String,
+    accentColor: Color,
+    @DrawableRes imageRes: Int,
+    contentDesc: String,
+    testTag: String,
+    showMusicPill: Boolean = false,
+    onClick: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(112.dp)
+            .clip(MaterialTheme.shapes.large)
+            .clickable(onClick = onClick)
+            .testTag(testTag),
+        shape = MaterialTheme.shapes.large,
+        color = CardroomSurfaceHigh,
+        border = BorderStroke(1.2.dp, accentColor.copy(alpha = 0.5f)),
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            Image(
+                painter = painterResource(id = imageRes),
+                contentDescription = contentDesc,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(Color(0xEB080C10), Color(0x99080C10)),
+                        ),
+                    ),
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleLarge,
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = accentColor.copy(alpha = 0.2f),
+                            border = BorderStroke(1.dp, accentColor.copy(alpha = 0.65f)),
+                        ) {
+                            Text(
+                                text = badge,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = accentColor,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                            )
+                        }
+                        if (showMusicPill) {
+                            Icon(
+                                imageVector = Icons.Default.MusicNote,
+                                contentDescription = "Includes background music",
+                                tint = GoldPrimary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Surface(
+                    shape = CircleShape,
+                    color = accentColor,
+                    modifier = Modifier.size(38.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.PlayArrow,
+                            contentDescription = "Enter $title room",
+                            tint = ObsidianBg,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
+            }
         }
     }
 }

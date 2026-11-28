@@ -334,6 +334,8 @@ class PokerGameViewModel(
                 minRaiseTo = latest.heroMinRaiseTo,
                 potTotal = latest.potTotal,
                 bigBlind = latest.tier.bigBlind,
+                roomLoosenessOffset = latest.tier.aiLoosenessOffset,
+                roomAggressionMultiplier = latest.tier.aiAggressionMultiplier,
             )
             applyDecision(turnSeatIdx, decision)
         }

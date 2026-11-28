@@ -33,6 +33,12 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.example.casino.ui.BlackjackScreen
+import com.example.casino.ui.RouletteScreen
+import com.example.casino.ui.SlotsMachineScreen
+import com.example.casino.viewmodel.BlackjackViewModel
+import com.example.casino.viewmodel.RouletteViewModel
+import com.example.casino.viewmodel.SlotsViewModel
 import com.example.data.PokerRepository
 import com.example.hedera.HederaWalletManager
 import com.example.poker.audio.NoOpSoundPlayer
@@ -59,6 +65,9 @@ private const val ROUTE_WALLET = "wallet"
 private const val ROUTE_LEDGER = "ledger"
 private const val ROUTE_TRANSACTION_HISTORY = "transaction_history"
 private const val ROUTE_TABLE = "table/{tierId}/{buyIn}"
+private const val ROUTE_BLACKJACK = "casino/blackjack"
+private const val ROUTE_ROULETTE = "casino/roulette"
+private const val ROUTE_SLOTS = "casino/slots"
 
 @Composable
 fun SafethPokerApp(
@@ -227,6 +236,15 @@ fun SafethPokerApp(
                             }
                         }
                     },
+                    onEnterBlackjack = {
+                        navController.navigate(ROUTE_BLACKJACK)
+                    },
+                    onEnterRoulette = {
+                        navController.navigate(ROUTE_ROULETTE)
+                    },
+                    onEnterSlots = {
+                        navController.navigate(ROUTE_SLOTS)
+                    },
                     onInitiateWalletConnect = { lobbyViewModel.initiateWalletConnectSession() },
                     onRequestHbarDepositSign = lobbyViewModel::prepareDepositSigningRequest,
                     onVerifyHbarDeposit = lobbyViewModel::checkGeneratedDepositAndConvert,
@@ -323,6 +341,81 @@ fun SafethPokerApp(
                     onInitiateWalletConnect = tableViewModel::initiateWalletConnectSession,
                     onRequestHbarDepositSign = tableViewModel::requestHbarDepositSigning,
                     onVerifyHbarDepositAndCredit = { tableViewModel.verifyHbarDepositAndCreditTable(autoTopUpHeroStack = true) },
+                )
+            }
+
+            composable(ROUTE_BLACKJACK) { entry ->
+                val vm: BlackjackViewModel = viewModel(
+                    viewModelStoreOwner = entry,
+                    factory = BlackjackViewModel.Factory(repository, hederaWalletManager, soundManager),
+                )
+                val state by vm.uiState.collectAsStateWithLifecycle()
+                val isMuted by vm.isAudioMuted.collectAsStateWithLifecycle()
+                BlackjackScreen(
+                    uiState = state,
+                    isAudioMuted = isMuted,
+                    onToggleAudio = vm::toggleAudioMute,
+                    onSelectMode = vm::selectRoomMode,
+                    onSelectBet = vm::selectBet,
+                    onDeal = vm::dealNewHand,
+                    onHit = vm::hit,
+                    onStand = vm::stand,
+                    onDoubleDown = vm::doubleDown,
+                    onInitiateWalletConnect = vm::initiateWalletConnectSession,
+                    onRequestHbarDepositSign = vm::requestHbarDepositSigning,
+                    onVerifyHbarDepositAndCredit = vm::verifyHbarDepositAndCredit,
+                    onLeave = { navController.popBackStack() },
+                )
+            }
+
+            composable(ROUTE_ROULETTE) { entry ->
+                val vm: RouletteViewModel = viewModel(
+                    viewModelStoreOwner = entry,
+                    factory = RouletteViewModel.Factory(repository, hederaWalletManager, soundManager),
+                )
+                val state by vm.uiState.collectAsStateWithLifecycle()
+                val isMuted by vm.isAudioMuted.collectAsStateWithLifecycle()
+                RouletteScreen(
+                    uiState = state,
+                    isAudioMuted = isMuted,
+                    onToggleAudio = vm::toggleAudioMute,
+                    onSelectMode = vm::selectRoomMode,
+                    onSelectChip = vm::selectChip,
+                    onPlaceBet = vm::placeBet,
+                    onClearBets = vm::clearBets,
+                    onRebetLast = vm::rebetLast,
+                    onSpinWheel = vm::spinWheel,
+                    onInitiateWalletConnect = vm::initiateWalletConnectSession,
+                    onRequestHbarDepositSign = vm::requestHbarDepositSigning,
+                    onVerifyHbarDepositAndCredit = vm::verifyHbarDepositAndCredit,
+                    onLeave = { navController.popBackStack() },
+                )
+            }
+
+            composable(ROUTE_SLOTS) { entry ->
+                val vm: SlotsViewModel = viewModel(
+                    viewModelStoreOwner = entry,
+                    factory = SlotsViewModel.Factory(repository, hederaWalletManager, soundManager),
+                )
+                val state by vm.uiState.collectAsStateWithLifecycle()
+                val isMuted by vm.isAudioMuted.collectAsStateWithLifecycle()
+                val isMusicPlaying by vm.isSlotsMusicPlaying.collectAsStateWithLifecycle()
+                SlotsMachineScreen(
+                    uiState = state,
+                    isAudioMuted = isMuted,
+                    isMusicPlaying = isMusicPlaying,
+                    onStartMusic = vm::startBackgroundMusic,
+                    onStopMusic = vm::stopBackgroundMusic,
+                    onToggleMusic = vm::toggleBackgroundMusic,
+                    onToggleAudio = vm::toggleAudioMute,
+                    onSelectMode = vm::selectRoomMode,
+                    onSelectBet = vm::selectBet,
+                    onToggleTurbo = vm::toggleTurboMode,
+                    onSpin = vm::spin,
+                    onInitiateWalletConnect = vm::initiateWalletConnectSession,
+                    onRequestHbarDepositSign = vm::requestHbarDepositSigning,
+                    onVerifyHbarDepositAndCredit = vm::verifyHbarDepositAndCredit,
+                    onLeave = { navController.popBackStack() },
                 )
             }
         }
