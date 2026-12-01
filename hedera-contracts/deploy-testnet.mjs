@@ -1,50 +1,20 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import solc from "solc";
 import {
   AccountId,
   Client,
   ContractCreateFlow,
+  ContractExecuteTransaction,
   ContractFunctionParameters,
   PrivateKey,
   TokenCreateTransaction,
   TokenSupplyType,
   TokenType,
 } from "@hashgraph/sdk";
+import { compileAllSafethContracts } from "./compile-contracts.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-
-function compileContract() {
-  const sourcePath = path.join(__dirname, "SafethPokerPool.sol");
-  const source = fs.readFileSync(sourcePath, "utf8");
-  const input = {
-    language: "Solidity",
-    sources: {
-      "SafethPokerPool.sol": { content: source },
-    },
-    settings: {
-      optimizer: { enabled: true, runs: 200 },
-      outputSelection: {
-        "*": { "*": ["abi", "evm.bytecode"] },
-      },
-    },
-  };
-
-  const output = JSON.parse(solc.compile(JSON.stringify(input)));
-  if (output.errors) {
-    const fatal = output.errors.filter((e) => e.severity === "error");
-    if (fatal.length > 0) {
-      throw new Error(fatal.map((e) => e.formattedMessage).join("\n"));
-    }
-  }
-
-  const compiled = output.contracts["SafethPokerPool.sol"]["SafethPokerPool"];
-  return {
-    abi: compiled.abi,
-    bytecode: compiled.evm.bytecode.object,
-  };
-}
 
 async function fetchInitialHbarMicroUsd() {
   try {
@@ -77,6 +47,21 @@ async function fetchInitialHbarMicroUsd() {
   return Number.isFinite(envRate) && envRate > 0 ? Math.round(envRate) : 150000;
 }
 
+async function deployContract(client, name, bytecode, constructorParams, gas = 2_500_000) {
+  console.log(`Deploying ${name} to Hedera Testnet...`);
+  const tx = await new ContractCreateFlow()
+    .setGas(gas)
+    .setBytecode(bytecode)
+    .setConstructorParameters(constructorParams)
+    .execute(client);
+
+  const receipt = await tx.getReceipt(client);
+  const contractId = receipt.contractId.toString();
+  const evmAddress = `0x${receipt.contractId.toSolidityAddress().toLowerCase()}`;
+  console.log(` -> ${name}: ${contractId} (${evmAddress})`);
+  return { contractId, evmAddress };
+}
+
 async function main() {
   const operatorIdStr = process.env.HEDERA_ACCOUNT_ID;
   const operatorKeyStr = process.env.HEDERA_PRIVATE_KEY;
@@ -91,17 +76,37 @@ async function main() {
   const client = Client.forTestnet().setOperator(operatorId, operatorKey);
 
   try {
-    let safethTokenIdStr = process.env.SAFETH_CASH_TOKEN_ID;
-
-    // 1. Create Safeth Cash HTS token on Testnet if not provided
+    // 1. Reuse or create Testnet HTS Safeth Token + Safeth Cash
+    let safethTokenIdStr = process.env.SAFETH_TOKEN_ID;
     if (!safethTokenIdStr) {
-      console.log("Creating Safeth Cash (SAFETH) HTS token on Hedera Testnet...");
-      const tokenTx = await new TokenCreateTransaction()
-        .setTokenName("Safeth Cash")
+      console.log("Creating Safeth Token (SAFETH) HTS token on Hedera Testnet...");
+      const tx = await new TokenCreateTransaction()
+        .setTokenName("Safeth Token")
         .setTokenSymbol("SAFETH")
         .setTokenType(TokenType.FungibleCommon)
         .setDecimals(2)
-        .setInitialSupply(1_000_000_00) // 1,000,000.00 SAFETH
+        .setInitialSupply(10_000_000_00)
+        .setSupplyType(TokenSupplyType.Infinite)
+        .setTreasuryAccountId(operatorId)
+        .setAdminKey(operatorKey.publicKey)
+        .setSupplyKey(operatorKey.publicKey)
+        .freezeWith(client)
+        .sign(operatorKey);
+      const submit = await tx.execute(client);
+      const receipt = await submit.getReceipt(client);
+      safethTokenIdStr = receipt.tokenId.toString();
+      console.log(`Safeth Token Created! Token ID: ${safethTokenIdStr}`);
+    }
+
+    let safethCashIdStr = process.env.SAFETH_CASH_TOKEN_ID;
+    if (!safethCashIdStr) {
+      console.log("Creating Safeth Cash (SAFETH CASH) HTS token on Hedera Testnet...");
+      const tokenTx = await new TokenCreateTransaction()
+        .setTokenName("Safeth Cash")
+        .setTokenSymbol("SCASH")
+        .setTokenType(TokenType.FungibleCommon)
+        .setDecimals(2)
+        .setInitialSupply(10_000_000_00)
         .setSupplyType(TokenSupplyType.Infinite)
         .setTreasuryAccountId(operatorId)
         .setAdminKey(operatorKey.publicKey)
@@ -111,35 +116,81 @@ async function main() {
 
       const tokenSubmit = await tokenTx.execute(client);
       const tokenReceipt = await tokenSubmit.getReceipt(client);
-      safethTokenIdStr = tokenReceipt.tokenId.toString();
-      console.log(`Safeth Cash Token Created! Token ID: ${safethTokenIdStr}`);
-    } else {
-      console.log(`Using existing Safeth Cash Token ID: ${safethTokenIdStr}`);
+      safethCashIdStr = tokenReceipt.tokenId.toString();
+      console.log(`Safeth Cash Created! Token ID: ${safethCashIdStr}`);
     }
 
-    // 2. Compile & deploy SafethPokerPool.sol
-    console.log("Compiling SafethPokerPool.sol...");
-    const { bytecode } = compileContract();
+    // 2. Compile full Hedera smart contract suite
+    console.log("Compiling all Safeth Hedera smart contracts...");
+    const { compiled } = compileAllSafethContracts({ writeArtifacts: true });
 
     const initialHbarUsdMicros = await fetchInitialHbarMicroUsd();
     console.log(`Initial HBAR Oracle Price: $${(initialHbarUsdMicros / 1_000_000).toFixed(4)} (${initialHbarUsdMicros} micro-USD)`);
 
-    const tokenSolidityAddress = AccountId.fromString(safethTokenIdStr).toSolidityAddress();
-    const constructorParams = new ContractFunctionParameters()
-      .addAddress(tokenSolidityAddress)
-      .addUint256(initialHbarUsdMicros);
+    const safethTokenSolidity = AccountId.fromString(safethTokenIdStr).toSolidityAddress();
+    const safethCashSolidity = AccountId.fromString(safethCashIdStr).toSolidityAddress();
 
-    console.log("Deploying SafethPokerPool smart contract to Hedera Testnet...");
-    const contractTx = await new ContractCreateFlow()
-      .setGas(2_000_000)
-      .setBytecode(bytecode)
-      .setConstructorParameters(constructorParams)
-      .execute(client);
+    // 3. Deploy SafethCashTreasuryVault
+    const vault = await deployContract(
+      client,
+      "SafethCashTreasuryVault",
+      compiled.SafethCashTreasuryVault.bytecode,
+      new ContractFunctionParameters()
+        .addAddress(safethTokenSolidity)
+        .addAddress(safethCashSolidity)
+        .addUint256(initialHbarUsdMicros),
+    );
 
-    const contractReceipt = await contractTx.getReceipt(client);
-    const contractIdStr = contractReceipt.contractId.toString();
-    const contractEvmAddress = `0x${contractReceipt.contractId.toSolidityAddress().toLowerCase()}`;
-    const tokenEvmAddress = `0x${tokenSolidityAddress.toLowerCase()}`;
+    // 4. Deploy SafethPokerPool
+    const pokerPool = await deployContract(
+      client,
+      "SafethPokerPool",
+      compiled.SafethPokerPool.bytecode,
+      new ContractFunctionParameters()
+        .addAddress(safethCashSolidity)
+        .addUint256(initialHbarUsdMicros),
+    );
+
+    // 5. Deploy Casino Rooms (Blackjack, Roulette, Slots) linked to TreasuryVault
+    const vaultSolidity = AccountId.fromString(vault.contractId).toSolidityAddress();
+    const blackjack = await deployContract(
+      client,
+      "SafethCasinoBlackjack",
+      compiled.SafethCasinoBlackjack.bytecode,
+      new ContractFunctionParameters().addAddress(vaultSolidity),
+    );
+    const roulette = await deployContract(
+      client,
+      "SafethCasinoRoulette",
+      compiled.SafethCasinoRoulette.bytecode,
+      new ContractFunctionParameters().addAddress(vaultSolidity),
+    );
+    const slots = await deployContract(
+      client,
+      "SafethCasinoSlots",
+      compiled.SafethCasinoSlots.bytecode,
+      new ContractFunctionParameters().addAddress(vaultSolidity),
+    );
+
+    // 6. Authorize all Casino Room contracts inside SafethCashTreasuryVault
+    for (const [label, game] of [
+      ["Blackjack", blackjack],
+      ["Roulette", roulette],
+      ["Slots", slots],
+    ]) {
+      console.log(`Authorizing ${label} on SafethCashTreasuryVault...`);
+      const authTx = await new ContractExecuteTransaction()
+        .setContractId(vault.contractId)
+        .setGas(200_000)
+        .setFunction(
+          "setAuthorizedGame",
+          new ContractFunctionParameters()
+            .addAddress(game.evmAddress.replace(/^0x/, ""))
+            .addBool(true),
+        )
+        .execute(client);
+      await authTx.getReceipt(client);
+    }
 
     const manifest = {
       network: "hedera:testnet",
@@ -147,25 +198,33 @@ async function main() {
       caip2Evm: "eip155:296",
       jsonRpcUrl: "https://testnet.hashio.io/api",
       operatorAccountId: operatorIdStr,
-      safethCashTokenId: safethTokenIdStr,
-      safethCashTokenEvmAddress: tokenEvmAddress,
-      pokerPoolContractId: contractIdStr,
-      pokerPoolContractEvmAddress: contractEvmAddress,
+      tokens: {
+        safethTokenId: safethTokenIdStr,
+        safethCashTokenId: safethCashIdStr,
+        officialMainnetSafethToken: "0.0.2015654",
+        officialMainnetSafethCash: "0.0.1464649",
+      },
+      contracts: {
+        SafethCashTreasuryVault: vault,
+        SafethPokerPool: pokerPool,
+        SafethCasinoBlackjack: blackjack,
+        SafethCasinoRoulette: roulette,
+        SafethCasinoSlots: slots,
+      },
       initialHbarUsdMicros,
-      hashScanContractUrl: `https://hashscan.io/testnet/contract/${contractIdStr}`,
-      hashScanTokenUrl: `https://hashscan.io/testnet/token/${safethTokenIdStr}`,
       deployedAt: new Date().toISOString(),
     };
     fs.writeFileSync(path.join(__dirname, "deployment-testnet.json"), JSON.stringify(manifest, null, 2));
 
-    console.log("\n=== Hedera Testnet Deployment Complete ===");
-    console.log(`Operator Account ID:    ${operatorIdStr}`);
-    console.log(`Safeth Cash Token ID:   ${safethTokenIdStr} (${tokenEvmAddress})`);
-    console.log(`Poker Pool Contract ID: ${contractIdStr} (${contractEvmAddress})`);
-    console.log(`Web3 Chain ID / RPC:    296 (eip155:296) • https://testnet.hashio.io/api`);
-    console.log(`HashScan Explorer:      https://hashscan.io/testnet/contract/${contractIdStr}`);
-    console.log("Saved manifest to hedera-contracts/deployment-testnet.json");
-    console.log("Enter these IDs in the Safeth Poker app -> Wallet tab.");
+    console.log("\n=== Full Hedera Testnet Smart Contract Suite Deployed ===");
+    console.log(`Safeth Token ID:           ${safethTokenIdStr}`);
+    console.log(`Safeth Cash Token ID:      ${safethCashIdStr}`);
+    console.log(`Treasury Vault Contract:   ${vault.contractId}`);
+    console.log(`Poker Pool Contract:       ${pokerPool.contractId}`);
+    console.log(`Blackjack Contract:        ${blackjack.contractId}`);
+    console.log(`Roulette Contract:         ${roulette.contractId}`);
+    console.log(`Slots (96.5% RTP) Contract:${slots.contractId}`);
+    console.log("Manifest saved to hedera-contracts/deployment-testnet.json");
   } finally {
     client.close();
   }
